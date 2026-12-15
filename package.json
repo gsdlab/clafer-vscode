@@ -91,7 +91,12 @@
       },
       {
         "command": "clafer.instancesChoco",
-        "title": "Instances (Choco)",
+        "title": "Instances (clafersg)",
+        "category": "Clafer"
+      },
+      {
+        "command": "clafer.instancesBackend",
+        "title": "Instances (clafersg, Choose Backend)",
         "category": "Clafer"
       },
       {
@@ -116,6 +121,10 @@
         },
         {
           "command": "clafer.instancesChoco",
+          "when": "editorLangId == clafer"
+        },
+        {
+          "command": "clafer.instancesBackend",
           "when": "editorLangId == clafer"
         },
         {
@@ -173,6 +182,23 @@
             "--addtypes"
           ],
           "markdownDescription": "The arguments of `claferIG` for **Clafer: Instances (Alloy)**; the model is added at the end. By default, `--diff` shows each next instance, or state of a trace, as its changes, and `--addtypes` shows the types of the clafers, e.g., `A : P`."
+        },
+        "clafer.clafersgBackend": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "choco",
+            "alloy",
+            "z3"
+          ],
+          "default": "auto",
+          "markdownEnumDescriptions": [
+            "Choco for a static model, Alloy for a temporal one; Z3 for a static model with `real` or `double`, or an integer range that Choco cannot represent.",
+            "Choco: static models.",
+            "Alloy: temporal models.",
+            "Z3: static and temporal models, with `real`, `double` and unbounded integers."
+          ],
+          "markdownDescription": "The backend of `clafersg` (`--backend`) for **Clafer: Instances (clafersg)**. `auto` passes no `--backend`, so it also works with Clafer Tools 0.6.0; the others need Clafer Tools 0.6.1. **Clafer: Instances (clafersg, Choose Backend)** asks for the backend of one run."
         },
         "clafer.compileOnSave": {
           "type": "boolean",

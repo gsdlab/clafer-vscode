@@ -110,3 +110,12 @@ test('the outline counts a tab as the indentation of the compiler', () => {
 test('a model that does not compile still has an outline', () => {
   assert.deepEqual(names(outline('a\n    [ b\nc\n')), ['a']);
 });
+
+test('clafersg runs its REPL with the chosen backend; auto passes none, as clafersg 0.6.0 has no --backend', () => {
+  const { clafersgArguments, BACKENDS } = createRequire(import.meta.url)('../clafer.js');
+  assert.deepEqual(clafersgArguments('model.cfr', 'auto'), ['--repl', '--prettify', '--file', 'model.cfr']);
+  assert.deepEqual(clafersgArguments('model.cfr', 'z3'), ['--backend', 'z3', '--repl', '--prettify', '--file', 'model.cfr']);
+  assert.deepEqual(BACKENDS.map((b) => b.backend), ['auto', 'choco', 'alloy', 'z3']);
+  const pkg = createRequire(import.meta.url)('../package.json');
+  assert.deepEqual(pkg.contributes.configuration.properties['clafer.clafersgBackend'].enum, BACKENDS.map((b) => b.backend));
+});

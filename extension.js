@@ -11,7 +11,7 @@ const vscode = require('vscode');
 const childProcess = require('child_process');
 const fs = require('fs');
 const path = require('path');
-const { parseErrors, characterOf, outline } = require('./clafer');
+const { parseErrors, characterOf, outline, BACKENDS, clafersgArguments } = require('./clafer');
 const { LanguageClient } = require('vscode-languageclient/node');
 
 /** @type {vscode.DiagnosticCollection} */
@@ -182,32 +182,48 @@ async function activeModel() {
 }
 
 /**
- * Runs an instance generator for the model in a terminal.
- * @param {'alloy' | 'choco'} backend
+ * Runs an instance generator for the model in a terminal: claferIG, or clafersg with a backend
+ * (by default, the setting clafer.clafersgBackend).
+ * @param {'claferIG' | 'clafersg'} generator
+ * @param {string} [backend]
  */
-async function instances(backend) {
+async function instances(generator, backend) {
   const document = await activeModel();
   if (!document) return;
   const file = document.uri.fsPath;
-  let shellPath, shellArgs;
-  if (backend === 'alloy') {
+  let shellPath, shellArgs, name;
+  if (generator === 'claferIG') {
     shellPath = findTool('claferIG');
     if (!shellPath) return notFound('claferIG');
     shellArgs = [.../** @type {string[]} */ (config().get('claferIGArguments', ['--diff', '--addtypes'])), path.basename(file)];
+    name = 'claferIG';
   } else {
     // the launcher, which also passes the optimized MiniSat prover to Alloy for temporal models
     shellPath = findTool('clafersg');
     if (!shellPath) return notFound('clafersg');
-    shellArgs = ['--repl', '--prettify', '--file', path.basename(file)];
+    backend ??= /** @type {string} */ (config().get('clafersgBackend', 'auto'));
+    shellArgs = clafersgArguments(path.basename(file), backend);
+    name = `clafersg, ${backend}`;
   }
-  // a new run replaces the previous one, instead of leaving its terminal behind
-  terminals.get(`${file} ${backend}`)?.dispose();
+  // a new run replaces the previous one of that generator, instead of leaving its terminal behind
+  terminals.get(`${file} ${generator}`)?.dispose();
   const terminal = vscode.window.createTerminal({
-    name: `${path.basename(file)} (${backend === 'alloy' ? 'Alloy' : 'Choco'})`,
+    name: `${path.basename(file)} (${name})`,
     shellPath, shellArgs, cwd: path.dirname(file), env: toolsEnv(),
   });
-  terminals.set(`${file} ${backend}`, terminal);
+  terminals.set(`${file} ${generator}`, terminal);
   terminal.show();
+}
+
+/** Asks for a backend of clafersg, the setting's first, and runs clafersg with it. */
+async function instancesWithBackend() {
+  const current = /** @type {string} */ (config().get('clafersgBackend', 'auto'));
+  const items = BACKENDS.map(({ backend, description }) => ({
+    label: backend, description: backend === current ? `${description} (setting)` : description,
+  }));
+  items.sort((a, b) => Number(b.label === current) - Number(a.label === current));
+  const choice = await vscode.window.showQuickPick(items, { placeHolder: 'The backend of clafersg' });
+  if (choice) await instances('clafersg', choice.label);
 }
 
 /**
@@ -318,8 +334,10 @@ function activate(context) {
       const document = await activeModel();
       if (document) compile(document, true);
     }),
-    vscode.commands.registerCommand('clafer.instancesAlloy', () => instances('alloy')),
-    vscode.commands.registerCommand('clafer.instancesChoco', () => instances('choco')),
+    vscode.commands.registerCommand('clafer.instancesAlloy', () => instances('claferIG')),
+    // the command's name is from before clafersg had backends other than Choco and Alloy
+    vscode.commands.registerCommand('clafer.instancesChoco', () => instances('clafersg')),
+    vscode.commands.registerCommand('clafer.instancesBackend', instancesWithBackend),
     vscode.workspace.onDidSaveTextDocument((document) => {
       if (document.languageId === 'clafer' && config().get('compileOnSave', true)) compile(document, false);
     }),

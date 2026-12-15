@@ -160,4 +160,22 @@ function characterIndent(text) {
   return visual;
 }
 
-module.exports = { parseErrors, characterOf, outline };
+/** The backends of clafersg's --backend (Clafer 0.6.1), with what each solves. */
+const BACKENDS = [
+  { backend: 'auto', description: 'Choco for a static model, Alloy for a temporal one; Z3 for real, double or a large integer range' },
+  { backend: 'choco', description: 'static models' },
+  { backend: 'alloy', description: 'temporal models' },
+  { backend: 'z3', description: 'static and temporal models, with real, double and unbounded integers' },
+];
+
+/**
+ * The arguments of clafersg for the instances of a model in its REPL. With 'auto', no --backend,
+ * which clafersg 0.6.0 does not have.
+ * @param {string} file
+ * @param {string} backend
+ */
+function clafersgArguments(file, backend) {
+  return [...(backend && backend !== 'auto' ? ['--backend', backend] : []), '--repl', '--prettify', '--file', file];
+}
+
+module.exports = { parseErrors, characterOf, outline, BACKENDS, clafersgArguments };

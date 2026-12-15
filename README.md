@@ -33,14 +33,16 @@ It runs when `clafer-ls.jar` is in the folder set by `clafer.toolsPath`, next to
 
 These need the [Clafer tools](https://wiselab.uwaterloo.ca/clafer-tools-binary-distributions) (Clafer 0.5.3 or later; Java 21 or later for the instance generators),
 either on `PATH` or in the folder set by `clafer.toolsPath`.
-Since Clafer Tools 0.6.0, the tools come in two bundles, which unpack into the same folder: the language server and **Clafer: Instances (Choco)** need only the Java bundle,
+Since Clafer Tools 0.6.0, the tools come in two bundles, which unpack into the same folder: the language server and **Clafer: Instances (clafersg)** need only the Java bundle,
 and compiling and **Clafer: Instances (Alloy)** the Haskell one; **Clafer: Compile and Validate** needs both.
 
 * Saving a Clafer model compiles it (setting `clafer.compileOnSave`), and so does **Clafer: Compile** in the Command Palette.
   The compiler's output is in the Output panel **Clafer**. Without the language server, the compiler's errors are shown in the model and in the Problems panel;
   an error in a file that the model imports (`--import`, Clafer 0.5.4) is shown in that file, and at the start of the model with the file and the position in it.
 * **Clafer: Compile and Validate** also validates the generated outputs with Alloy and clafersg.
-* **Clafer: Instances (Alloy)** and **Clafer: Instances (Choco)** run the instance generators (claferIG, clafersg) on the model in a terminal; clafersg solves a temporal model with Alloy. A new run replaces the terminal of the previous run of that model.
+* **Clafer: Instances (Alloy)** and **Clafer: Instances (clafersg)** run the instance generators (claferIG, clafersg) on the model in a terminal. A new run replaces the terminal of the previous run of that generator on that model.
+  clafersg uses the backend of the setting `clafer.clafersgBackend`: by default `auto`, which solves a static model with Choco and a temporal model with Alloy, and, since Clafer 0.6.1, a static model with `real` or `double` with Z3.
+  **Clafer: Instances (clafersg, Choose Backend)** asks for the backend of one run: `auto`, `choco`, `alloy` or `z3` (Clafer 0.6.1; static and temporal models, with `real`, `double` and unbounded integers).
 
 Settings:
 
@@ -49,6 +51,7 @@ Settings:
 * `clafer.languageServerJavaArguments`: the arguments of `java` for the language server, before `-jar`, e.g., `["-Xmx1g"]` (default: none).
 * `clafer.arguments`: the arguments of `clafer`; the model is added at the end. Default: `["-m", "alloy", "-m", "choco", "-m", "html", "--self-contained", "-m", "clafer"]`, which also writes the rich explicit model (`.des.cfr`).
 * `clafer.claferIGArguments`: the arguments of `claferIG` for **Clafer: Instances (Alloy)**; the model is added at the end. Default: `["--diff", "--addtypes"]`: each next instance, or state of a trace, as its changes from the previous one, as in ClaferIDE, and the clafers with their types, e.g., `A : P`.
+* `clafer.clafersgBackend`: the backend of clafersg (`--backend`) for **Clafer: Instances (clafersg)**: `auto` (the default), `choco`, `alloy` or `z3`. `auto` passes no `--backend`, so it also works with Clafer Tools 0.6.0; the others need Clafer Tools 0.6.1.
 * `clafer.compileOnSave`: compile a model when it is saved (default: on); without the language server, this also shows the compiler's errors.
 
 ## Installation
