@@ -12,22 +12,51 @@ const defaults = manifest.contributes.configuration.properties;
 const source = fs.readFileSync(new URL('../extension.js', import.meta.url), 'utf8');
 
 function extension(settings = {}, available = ['claferc', 'clafer'], platform = 'linux', extra = {}) {
-  const commands = new Map(), spawned = [], errors = [], servers = [];
+  const commands = new Map(), spawned = [], children = [], errors = [], servers = [];
+  const diagnostics = new Map(), statuses = [];
   let configListener;
   const tools = extra.toolsPath ?? path.resolve('tools with spaces');
-  const document = { uri: { fsPath: path.resolve('models with spaces/model.cfr') }, languageId: 'clafer', isUntitled: false, isDirty: false };
+  const uri = (file) => ({ fsPath: file, toString: () => file });
+  class Position {
+    constructor(line, character) { this.line = line; this.character = character; }
+    translate(lineDelta, characterDelta) { return new Position(this.line + lineDelta, this.character + characterDelta); }
+  }
+  class Range {
+    constructor(start, end) { this.start = start; this.end = end; }
+  }
+  function model(file, text) {
+    const lines = text.split('\n');
+    return { uri: uri(file), languageId: 'clafer', isUntitled: false, isDirty: false, lineCount: lines.length,
+      lineAt: (line) => ({ text: lines[line], range: new Range(new Position(line, 0), new Position(line, lines[line].length)) }),
+      getWordRangeAtPosition: () => undefined };
+  }
+  const document = model(path.resolve('models with spaces/model.cfr'), 'A\n');
+  const imported = model(path.resolve('models with spaces/library.cfr'), 'abstract Base\n  child : Missing\n');
+  const documents = new Map([document, imported].map((d) => [d.uri.fsPath, d]));
   const config = { get: (key, fallback) => key === 'toolsPath' ? tools : key === 'languageServer' ? (extra.languageServer ?? false)
     : settings[key] ?? defaults['clafer.' + key]?.default ?? fallback };
   const disposable = { dispose() {} };
   const vscode = {
     workspace: { getConfiguration: () => config,
+      openTextDocument: async (uri) => {
+        const document = documents.get(uri.fsPath);
+        if (!document) throw new Error('Document not found');
+        return document;
+      },
       onDidChangeConfiguration: (cb) => { configListener = cb; return disposable; },
       onDidSaveTextDocument: () => disposable, onDidCloseTextDocument: () => disposable,
       createFileSystemWatcher: () => disposable },
-    window: { activeTextEditor: { document }, createOutputChannel: () => ({ ...disposable, appendLine() {}, show() {}, error() {} }),
+    window: { activeTextEditor: { document }, createOutputChannel: () => ({ ...disposable, append() {}, appendLine() {}, show() {}, error() {} }),
+      setStatusBarMessage: (message) => statuses.push(message),
       showErrorMessage: (message) => { errors.push(message); return Promise.resolve(); } },
     commands: { registerCommand: (name, callback) => { commands.set(name, callback); return disposable; } },
-    languages: { createDiagnosticCollection: () => ({ ...disposable, clear() {}, delete() {}, set() {} }), registerDocumentSymbolProvider: () => disposable },
+    languages: { createDiagnosticCollection: () => ({ ...disposable, clear: () => diagnostics.clear(),
+      delete: (uri) => diagnostics.delete(uri.toString()), set: (uri, values) => diagnostics.set(uri.toString(), values) }),
+      registerDocumentSymbolProvider: () => disposable },
+    Uri: { file: uri }, Position, Range, DiagnosticSeverity: { Error: 0 },
+    Diagnostic: class { constructor(range, message, severity) { Object.assign(this, { range, message, severity }); } },
+    Location: class { constructor(uri, range) { Object.assign(this, { uri, range }); } },
+    DiagnosticRelatedInformation: class { constructor(location, message) { Object.assign(this, { location, message }); } },
     SymbolKind: {},
   };
   const hasFile = Array.isArray(available)
@@ -45,13 +74,15 @@ function extension(settings = {}, available = ['claferc', 'clafer'], platform = 
     if (name === 'fs') return { existsSync: hasFile, statSync: () => ({ isFile: () => true }), realpathSync: (file) => file };
     if (name === 'child_process') return { spawn: (file, args, options) => {
       spawned.push({ file, args: Array.from(args), options });
-      return Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter() });
+      const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter() });
+      children.push(child);
+      return child;
     } };
     return require(name);
   } };
   vm.runInNewContext(source, context);
   context.module.exports.activate({ subscriptions: [] });
-  return { commands, spawned, errors, servers, tools, configListener, settings };
+  return { commands, spawned, children, errors, servers, tools, configListener, settings, diagnostics, statuses, document, imported };
 }
 
 test('compile uses the Java compiler and native outputs even when Haskell is also installed', async () => {
@@ -133,4 +164,30 @@ test('changing clafer.compiler restarts the language server from the newly selec
   await new Promise((r) => setImmediate(r));
   assert.equal(e.servers.length, 2);
   assert.deepEqual(e.servers[1].args, ['-jar', path.join(legacyDir, 'clafer-ls.jar')]);
+});
+
+test('a failed Java build publishes imported diagnostics and a successful rebuild clears them', async () => {
+  const e = extension();
+  await e.commands.get('clafer.compile')();
+  e.children[0].stderr.emit('data', 'library.cfr:2:11: No superclafer found: Missing\r\n');
+  e.children[0].emit('close', 1, null);
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.equal(e.statuses.at(-1), 'Clafer: 1 error(s)');
+  const imported = e.diagnostics.get(e.imported.uri.toString());
+  assert.equal(imported.length, 1);
+  assert.equal(imported[0].message, 'No superclafer found: Missing');
+  assert.equal(imported[0].range.start.line, 1);
+  assert.equal(imported[0].range.start.character, 10);
+  const root = e.diagnostics.get(e.document.uri.toString());
+  assert.match(root[0].message, /library\.cfr:2:11: No superclafer found: Missing/);
+  assert.equal(root[0].relatedInformation[0].location.uri.fsPath, e.imported.uri.fsPath);
+  assert.equal(root[0].relatedInformation[0].location.range.start.character, 10);
+
+  await e.commands.get('clafer.compile')();
+  e.children[1].emit('close', 0, null);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(e.statuses.at(-1), 'Clafer: compiled');
+  assert.equal(e.diagnostics.get(e.document.uri.toString()).length, 0);
+  assert.equal(e.diagnostics.has(e.imported.uri.toString()), false);
 });
