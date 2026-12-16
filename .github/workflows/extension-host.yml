@@ -21,16 +21,20 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: gsdlab/chocosolver
           ref: f1a3928d9a0abcfa6e23a6b1d9d3dc73e21393e9 # Java release packaging candidate (#127)
           path: java-tools
+          persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: gsdlab/clafer
           ref: 83085855355374e5c3769912b60ede83a4c9c7f3 # Source fixtures only; no Haskell build
           path: reference-models
+          persist-credentials: false
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -57,6 +61,7 @@ jobs:
           node --test test/compile.mjs test/compiler.mjs test/server.mjs
           node test/grammar.mjs reference-models/test/positive
       - name: Real editor and Java compiler, with Haskell blocked
+        id: smoke
         env:
           CLAFER_TOOLS: ${{ github.workspace }}/java-tools/target/release/bundle
         run: |
@@ -66,7 +71,7 @@ jobs:
             npm run test:host
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
+        if: always() && steps.smoke.outcome != 'skipped'
         with:
           name: extension-host-${{ matrix.os }}
           path: test-results/

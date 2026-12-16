@@ -1,8 +1,17 @@
 const assert = require('node:assert/strict');
+const fsSync = require('node:fs');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const vscode = require('vscode'); // Supplied by the real extension host; never mocked.
 const { setTimeout: delay } = require('node:timers/promises');
+
+function samePath(a, b) {
+  const canonical = value => {
+    try { value = fsSync.realpathSync.native(value); } catch {}
+    return process.platform === 'win32' ? value.toLowerCase() : value;
+  };
+  return canonical(a) === canonical(b);
+}
 
 async function until(action, description) {
   const deadline = Date.now() + 45000;
@@ -47,19 +56,22 @@ exports.run = async function () {
       await replace(imported, 'abstract Base : Missing\n');
       await vscode.window.showTextDocument(document);
       await vscode.commands.executeCommand('clafer.compile');
+      await until(() => errors(document.uri).some(d => d.relatedInformation?.some(r => samePath(r.location.uri.fsPath, imported.uri.fsPath))), 'diagnostic navigation to imported file');
       await until(() => errors(imported.uri).some(d => d.message.includes('Missing')), 'imported-file Problems diagnostic');
       const diagnostic = errors(imported.uri).find(d => d.message.includes('Missing'));
       assert.equal(diagnostic.range.start.line, 0);
       assert.equal(imported.getText(diagnostic.range), 'Missing');
-      await until(() => errors(document.uri).some(d => d.relatedInformation?.some(r => r.location.uri.toString() === imported.uri.toString())), 'diagnostic navigation to imported file');
       mark('build diagnostics in Problems with imported-file navigation');
       await replace(imported, 'abstract Base\n  child ?\n');
       await vscode.commands.executeCommand('clafer.compile');
       await until(() => !errors(document.uri).length && !errors(imported.uri).length, 'clear previous build diagnostics');
       mark('successful rebuild clears imported and root diagnostics');
+      const compiledAlloy = await fs.readFile(path.join(workspace, 'model.als'), 'utf8');
+      assert.ok(compiledAlloy.includes('run show'), 'Plain compile must emit run show before testing --validate');
       await fs.unlink(path.join(workspace, 'model.als'));
       await vscode.commands.executeCommand('clafer.validate');
-      const alloy = await until(() => fs.readFile(path.join(workspace, 'model.als'), 'utf8').catch(() => false), 'validated Alloy output');
+      const alloy = await until(() => fs.readFile(path.join(workspace, 'model.als'), 'utf8')
+        .then(s => s.includes('pred show') && s, () => false), 'validated Alloy output');
       assert.ok(!alloy.includes('run show'), 'Validate must pass --validate rather than just compile');
       mark('Compile and Validate with the real bundled Alloy validator');
     } else {
@@ -72,7 +84,7 @@ exports.run = async function () {
         const list = await vscode.commands.executeCommand('vscode.executeDefinitionProvider', document.uri, new vscode.Position(2, 5));
         return list?.length && list;
       }, 'imported definition through the language client');
-      assert.ok(definitions.some(d => (d.uri || d.targetUri).fsPath === library));
+      assert.ok(definitions.some(d => samePath((d.uri || d.targetUri).fsPath, library)));
       mark('real language client outline and imported definition');
       await replace(document, 'A : Missing\n', false);
       await until(() => errors(document.uri).some(d => d.message.includes('Missing')), 'unsaved live diagnostic');
