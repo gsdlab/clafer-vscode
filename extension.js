@@ -62,10 +62,35 @@ function findTool(name) {
   return undefined;
 }
 
+/**
+ * Finds the configured compiler on PATH (with clafer.toolsPath first).
+ * For `claferc`, checks each directory for `claferc.jar` before an executable `claferc`
+ * so an earlier launcher on PATH is never shadowed by a later jar, and Windows does not
+ * match an extensionless Unix shell script.
+ * @param {string} name
+ * @returns {{ file: string, isJar: boolean } | undefined}
+ */
+function findCompiler(name) {
+  const extensions = process.platform === 'win32'
+    ? (name === 'claferc' ? ['.exe', '.cmd', '.bat'] : ['.exe', '.cmd', '.bat', ''])
+    : [''];
+  for (const dir of (toolsEnv().PATH || '').split(path.delimiter).filter(Boolean)) {
+    if (name === 'claferc') {
+      const jar = path.join(dir, 'claferc.jar');
+      if (fs.existsSync(jar) && fs.statSync(jar).isFile()) return { file: jar, isJar: true };
+    }
+    for (const extension of extensions) {
+      const file = path.join(dir, name + extension);
+      if (fs.existsSync(file) && fs.statSync(file).isFile()) return { file, isJar: false };
+    }
+  }
+  return undefined;
+}
+
 /** The folder of the Clafer tools: the setting, or the selected compiler on PATH. */
 function toolsDir() {
-  const name = config().get('compiler', 'claferc');
-  const clafer = (name === 'claferc' && findTool('claferc.jar')) || findTool(name);
+  const name = /** @type {string} */ (config().get('compiler', 'claferc'));
+  const clafer = findCompiler(name)?.file;
   return configuredTools() || (clafer ? path.dirname(fs.realpathSync(clafer)) : '');
 }
 
@@ -145,15 +170,16 @@ async function showErrors(document, errors) {
  */
 function compile(document, validate) {
   const file = document.uri.fsPath;
-  const name = config().get('compiler', 'claferc');
-  const jar = name === 'claferc' ? findTool('claferc.jar') : undefined;
-  const clafer = findTool(jar ? 'java' : name);
-  if (!clafer) return notFound(jar ? 'java' : name);
+  const name = /** @type {string} */ (config().get('compiler', 'claferc'));
+  const found = findCompiler(name);
+  if (!found) return notFound(name);
+  const clafer = found.isJar ? findTool('java') : found.file;
+  if (!clafer) return notFound('java');
   running.get(file)?.kill();
   const args = [.../** @type {string[]} */ (config().get('arguments', [])), path.basename(file)];
   if (validate) args.unshift('--validate', `--tooldir=${toolsDir()}`);
   // Launch the Java bundle directly, including on Windows where the Unix launcher cannot run.
-  if (jar) args.unshift('-jar', jar);
+  if (found.isJar) args.unshift('-jar', found.file);
   output.appendLine(`${clafer} ${args.join(' ')}`);
   if (validate) output.show(true); // the validation's results are in the output
   const child = childProcess.spawn(clafer, args, { cwd: path.dirname(file), env: toolsEnv() });
@@ -328,7 +354,7 @@ function activate(context) {
     { dispose: () => ownOutline?.dispose() },
     vscode.commands.registerCommand('clafer.restartServer', restartServer),
     vscode.workspace.onDidChangeConfiguration((event) => {
-      if (['clafer.languageServer', 'clafer.languageServerJavaArguments', 'clafer.toolsPath'].some((s) => event.affectsConfiguration(s))) restartServer();
+      if (['clafer.languageServer', 'clafer.languageServerJavaArguments', 'clafer.toolsPath', 'clafer.compiler'].some((s) => event.affectsConfiguration(s))) restartServer();
     }),
     // a compilation started by saving the model is replaced by this one
     vscode.commands.registerCommand('clafer.compile', async () => {
