@@ -56,6 +56,7 @@ function extension(settings = {}, available = ['claferc', 'clafer'], platform = 
         return terminal;
       },
       setStatusBarMessage: (message) => statuses.push(message),
+      showQuickPick: (items) => Promise.resolve(extra.pick ? items.find((item) => item.label === extra.pick) : undefined),
       showErrorMessage: (message) => { errors.push(message); return Promise.resolve(); } },
     commands: { registerCommand: (name, callback) => { commands.set(name, callback); return disposable; } },
     languages: { createDiagnosticCollection: () => ({ ...disposable, clear: () => diagnostics.clear(),
@@ -243,6 +244,14 @@ test('normal instance command preserves the configured backend with a solver jar
   assert.deepEqual(e.terminals[0].options.shellArgs.slice(3), ['--backend', 'z3', '--repl', '--prettify', '--file', 'model.cfr']);
 });
 
+test('backend chooser command launches Java Alloy via the solver jar', async () => {
+  const e = extension({ clafersgBackend: 'auto' }, ['clafersg.jar', 'java'], 'linux', { pick: 'alloy' });
+  await e.commands.get('clafer.instancesBackend')();
+  assert.deepEqual(e.terminals[0].options.shellArgs, ['--enable-native-access=ALL-UNNAMED', '-jar',
+    path.join(e.tools, 'clafersg.jar'), '--backend', 'alloy', '--repl', '--prettify', '--file', 'model.cfr']);
+  assert.match(e.terminals[0].options.name, /clafersg, alloy/);
+});
+
 test('solver launcher on an earlier PATH entry takes precedence over a later jar', async () => {
   const first = path.resolve('first-tools'), second = path.resolve('second-tools');
   const files = new Set([path.join(first, 'clafersg'), path.join(second, 'clafersg.jar')]);
@@ -267,9 +276,12 @@ test('registered Alloy command runs real static and temporal Java sessions', {
   fs.mkdirSync(bundle); fs.mkdirSync(models);
   const jar = path.join(bundle, 'clafersg.jar');
   fs.copyFileSync(process.env.CLAFER_TEST_SOLVER, jar);
-  assert.ok(process.env.JAVA_HOME, 'JAVA_HOME is required for the integration check');
-  const java = path.join(process.env.JAVA_HOME, 'bin', process.platform === 'win32' ? 'java.exe' : 'java');
-  assert.ok(fs.existsSync(java));
+  const javaName = process.platform === 'win32' ? 'java.exe' : 'java';
+  const java = process.env.JAVA_HOME
+    ? path.join(process.env.JAVA_HOME, 'bin', javaName)
+    : (process.env.PATH || '').split(path.delimiter).filter(Boolean)
+        .map((dir) => path.join(dir, javaName)).find((file) => fs.existsSync(file));
+  assert.ok(java && fs.existsSync(java), 'Java 21+ is required (via JAVA_HOME or PATH) for the integration check');
   const model = path.join(models, 'model & example.cfr');
   fs.writeFileSync(path.join(models, 'library.cfr'), 'abstract Base\n  extra ?\n');
   fs.writeFileSync(model, '//# OPTIONS --import=library.cfr\nFeature : Base\nassert [ no Feature.extra ]\n');
@@ -287,7 +299,7 @@ test('registered Alloy command runs real static and temporal Java sessions', {
     const result = spawnSync(shellPath, shellArgs, { cwd, env, input, encoding: 'utf8', timeout: 45000 });
     assert.ifError(result.error);
     assert.equal(result.status, 0, result.stdout + result.stderr);
-    assert.doesNotMatch(result.stdout + result.stderr, /Exception|Unknown command|Unknown option/);
+    assert.doesNotMatch(result.stdout + result.stderr, /Exception|Unknown command|Unhandled command|Unknown option/);
     return result.stdout;
   }
   const staticOutput = await run('n\ncheck\nS 2\nr\nn\nq\n');
@@ -297,7 +309,7 @@ test('registered Alloy command runs real static and temporal Java sessions', {
   assert.match(staticOutput, /Global scope set to 2/);
   fs.writeFileSync(model, 'Active ?\n[ initially no Active ]\n[ X some Active ]\n');
   settings.claferIGArguments = ['--tl=2', '--addtypes'];
-  const temporalOutput = await run('tl 2\nfork 1\nq\n');
+  const temporalOutput = await run('tl 2\nn\nfork 1\nq\n');
   assert.match(temporalOutput, /=== Trace 1 Begin ===/);
   assert.match(temporalOutput, /--- State 1 ---/);
   assert.match(temporalOutput, /maximum trace length is 2/);
