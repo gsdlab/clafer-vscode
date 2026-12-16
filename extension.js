@@ -41,7 +41,7 @@ function configuredTools() {
   return tools ? tools.replace(/^~(?=$|[\\/])/, process.env.HOME || process.env.USERPROFILE || '~') : '';
 }
 
-/** The environment of the tools: the configured folder first on PATH, since clafersg runs clafer itself, for the models that its Java frontend does not take. */
+/** The environment of the tools, with the configured folder first on PATH. */
 function toolsEnv() {
   const tools = configuredTools();
   return tools ? { ...process.env, PATH: tools + path.delimiter + (process.env.PATH || '') } : { ...process.env };
@@ -63,20 +63,21 @@ function findTool(name) {
 }
 
 /**
- * Finds the configured compiler on PATH (with clafer.toolsPath first).
- * For `claferc`, checks each directory for `claferc.jar` before an executable `claferc`
+ * Finds a compiler or solver on PATH (with clafer.toolsPath first).
+ * For Java tools, checks each directory for its jar before an executable
  * so an earlier launcher on PATH is never shadowed by a later jar, and Windows does not
  * match an extensionless Unix shell script.
  * @param {string} name
  * @returns {{ file: string, isJar: boolean } | undefined}
  */
-function findCompiler(name) {
+function findInstallation(name) {
+  const javaTool = name === 'claferc' || name === 'clafersg';
   const extensions = process.platform === 'win32'
-    ? (name === 'claferc' ? ['.exe', '.cmd', '.bat'] : ['.exe', '.cmd', '.bat', ''])
+    ? (javaTool ? ['.exe', '.cmd', '.bat'] : ['.exe', '.cmd', '.bat', ''])
     : [''];
   for (const dir of (toolsEnv().PATH || '').split(path.delimiter).filter(Boolean)) {
-    if (name === 'claferc') {
-      const jar = path.join(dir, 'claferc.jar');
+    if (javaTool) {
+      const jar = path.join(dir, name + '.jar');
       if (fs.existsSync(jar) && fs.statSync(jar).isFile()) return { file: jar, isJar: true };
     }
     for (const extension of extensions) {
@@ -90,7 +91,7 @@ function findCompiler(name) {
 /** The folder of the Clafer tools: the setting, or the selected compiler on PATH. */
 function toolsDir() {
   const name = /** @type {string} */ (config().get('compiler', 'claferc'));
-  const clafer = findCompiler(name)?.file;
+  const clafer = findInstallation(name)?.file;
   return configuredTools() || (clafer ? path.dirname(fs.realpathSync(clafer)) : '');
 }
 
@@ -171,7 +172,7 @@ async function showErrors(document, errors) {
 function compile(document, validate) {
   const file = document.uri.fsPath;
   const name = /** @type {string} */ (config().get('compiler', 'claferc'));
-  const found = findCompiler(name);
+  const found = findInstallation(name);
   if (!found) return notFound(name);
   const clafer = found.isJar ? findTool('java') : found.file;
   if (!clafer) return notFound('java');
@@ -213,29 +214,31 @@ async function activeModel() {
 }
 
 /**
- * Runs an instance generator for the model in a terminal: claferIG, or clafersg with a backend
+ * Runs clafersg for the model in a terminal, with explicit Alloy or a selected backend
  * (by default, the setting clafer.clafersgBackend).
- * @param {'claferIG' | 'clafersg'} generator
+ * @param {'alloy' | 'clafersg'} generator
  * @param {string} [backend]
  */
 async function instances(generator, backend) {
   const document = await activeModel();
   if (!document) return;
   const file = document.uri.fsPath;
-  let shellPath, shellArgs, name;
-  if (generator === 'claferIG') {
-    shellPath = findTool('claferIG');
-    if (!shellPath) return notFound('claferIG');
-    shellArgs = [.../** @type {string[]} */ (config().get('claferIGArguments', ['--diff', '--addtypes'])), path.basename(file)];
-    name = 'claferIG';
+  const found = findInstallation('clafersg');
+  if (!found) return notFound('clafersg');
+  const shellPath = found.isJar ? findTool('java') : found.file;
+  if (!shellPath) return notFound('java');
+  let shellArgs;
+  if (generator === 'alloy') {
+    backend = 'alloy';
+    // Keep the existing setting so saved Alloy options survive the Java migration.
+    shellArgs = [.../** @type {string[]} */ (config().get('claferIGArguments', ['--diff', '--addtypes'])),
+      '--backend', 'alloy', '--repl', '--file', path.basename(file)];
   } else {
-    // the launcher, which also passes the optimized MiniSat prover to Alloy for temporal models
-    shellPath = findTool('clafersg');
-    if (!shellPath) return notFound('clafersg');
     backend ??= /** @type {string} */ (config().get('clafersgBackend', 'auto'));
     shellArgs = clafersgArguments(path.basename(file), backend);
-    name = `clafersg, ${backend}`;
   }
+  if (found.isJar) shellArgs.unshift('--enable-native-access=ALL-UNNAMED', '-jar', found.file);
+  const name = `clafersg, ${backend}`;
   // a new run replaces the previous one of that generator, instead of leaving its terminal behind
   terminals.get(`${file} ${generator}`)?.dispose();
   const terminal = vscode.window.createTerminal({
@@ -365,7 +368,7 @@ function activate(context) {
       const document = await activeModel();
       if (document) compile(document, true);
     }),
-    vscode.commands.registerCommand('clafer.instancesAlloy', () => instances('claferIG')),
+    vscode.commands.registerCommand('clafer.instancesAlloy', () => instances('alloy')),
     // the command's name is from before clafersg had backends other than Choco and Alloy
     vscode.commands.registerCommand('clafer.instancesChoco', () => instances('clafersg')),
     vscode.commands.registerCommand('clafer.instancesBackend', instancesWithBackend),

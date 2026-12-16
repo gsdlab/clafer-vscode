@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
+import os from 'node:os';
+import { spawnSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
@@ -13,7 +15,7 @@ const source = fs.readFileSync(new URL('../extension.js', import.meta.url), 'utf
 
 function extension(settings = {}, available = ['claferc', 'clafer'], platform = 'linux', extra = {}) {
   const commands = new Map(), spawned = [], children = [], errors = [], servers = [];
-  const diagnostics = new Map(), statuses = [];
+  const diagnostics = new Map(), statuses = [], terminals = [];
   let configListener;
   const tools = extra.toolsPath ?? path.resolve('tools with spaces');
   const uri = (file) => ({ fsPath: file, toString: () => file });
@@ -30,7 +32,7 @@ function extension(settings = {}, available = ['claferc', 'clafer'], platform = 
       lineAt: (line) => ({ text: lines[line], range: new Range(new Position(line, 0), new Position(line, lines[line].length)) }),
       getWordRangeAtPosition: () => undefined };
   }
-  const document = model(path.resolve('models with spaces/model.cfr'), 'A\n');
+  const document = model(extra.modelPath ?? path.resolve('models with spaces/model.cfr'), 'A\n');
   const imported = model(path.resolve('models with spaces/library.cfr'), 'abstract Base\n  child : Missing\n');
   const documents = new Map([document, imported].map((d) => [d.uri.fsPath, d]));
   const config = { get: (key, fallback) => key === 'toolsPath' ? tools : key === 'languageServer' ? (extra.languageServer ?? false)
@@ -47,6 +49,12 @@ function extension(settings = {}, available = ['claferc', 'clafer'], platform = 
       onDidSaveTextDocument: () => disposable, onDidCloseTextDocument: () => disposable,
       createFileSystemWatcher: () => disposable },
     window: { activeTextEditor: { document }, createOutputChannel: () => ({ ...disposable, append() {}, appendLine() {}, show() {}, error() {} }),
+      createTerminal: (options) => {
+        const terminal = { options: { ...options, shellArgs: Array.from(options.shellArgs) },
+          disposed: false, shown: false, dispose() { this.disposed = true; }, show() { this.shown = true; } };
+        terminals.push(terminal);
+        return terminal;
+      },
       setStatusBarMessage: (message) => statuses.push(message),
       showErrorMessage: (message) => { errors.push(message); return Promise.resolve(); } },
     commands: { registerCommand: (name, callback) => { commands.set(name, callback); return disposable; } },
@@ -82,7 +90,7 @@ function extension(settings = {}, available = ['claferc', 'clafer'], platform = 
   } };
   vm.runInNewContext(source, context);
   context.module.exports.activate({ subscriptions: [] });
-  return { commands, spawned, children, errors, servers, tools, configListener, settings, diagnostics, statuses, document, imported };
+  return { commands, spawned, children, errors, servers, tools, configListener, settings, diagnostics, statuses, document, imported, terminals };
 }
 
 test('compile uses the Java compiler and native outputs even when Haskell is also installed', async () => {
@@ -190,4 +198,107 @@ test('a failed Java build publishes imported diagnostics and a successful rebuil
   assert.equal(e.statuses.at(-1), 'Clafer: compiled');
   assert.equal(e.diagnostics.get(e.document.uri.toString()).length, 0);
   assert.equal(e.diagnostics.has(e.imported.uri.toString()), false);
+});
+
+for (const platform of ['linux', 'win32']) {
+  test(`Alloy command uses Java on ${platform} and preserves saved options`, async () => {
+    const java = platform === 'win32' ? 'java.exe' : 'java';
+    const e = extension({ claferIGArguments: ['--diff', '--addtypes', '--ss=none', '--maxint=7'], clafersgBackend: 'z3' },
+      ['clafersg.jar', java, 'claferIG'], platform);
+    let saved = false;
+    e.document.isDirty = true;
+    e.document.save = async () => { saved = true; };
+    await e.commands.get('clafer.instancesAlloy')();
+    assert.equal(saved, true);
+    const terminal = e.terminals[0];
+    assert.equal(terminal.options.shellPath, path.join(e.tools, java));
+    assert.deepEqual(terminal.options.shellArgs, ['--enable-native-access=ALL-UNNAMED', '-jar', path.join(e.tools, 'clafersg.jar'),
+      '--diff', '--addtypes', '--ss=none', '--maxint=7', '--backend', 'alloy', '--repl', '--file', 'model.cfr']);
+    assert.equal(terminal.options.cwd, path.dirname(e.document.uri.fsPath));
+    assert.equal(terminal.shown, true);
+    assert.match(terminal.options.name, /clafersg, alloy/);
+    await e.commands.get('clafer.instancesAlloy')();
+    assert.equal(terminal.disposed, true);
+    assert.equal(e.terminals[1].disposed, false);
+  });
+}
+
+test('Alloy requires clafersg even when the retired executable is installed', async () => {
+  const e = extension({}, ['claferIG']);
+  await e.commands.get('clafer.instancesAlloy')();
+  assert.equal(e.terminals.length, 0);
+  assert.match(e.errors[0], /clafersg was not found/);
+});
+
+test('solver jar without Java gives an actionable error', async () => {
+  const e = extension({}, ['clafersg.jar']);
+  await e.commands.get('clafer.instancesAlloy')();
+  assert.equal(e.terminals.length, 0);
+  assert.match(e.errors[0], /java was not found/);
+});
+
+test('normal instance command preserves the configured backend with a solver jar', async () => {
+  const e = extension({ clafersgBackend: 'z3' }, ['clafersg.jar', 'java']);
+  await e.commands.get('clafer.instancesChoco')();
+  assert.deepEqual(e.terminals[0].options.shellArgs.slice(3), ['--backend', 'z3', '--repl', '--prettify', '--file', 'model.cfr']);
+});
+
+test('solver launcher on an earlier PATH entry takes precedence over a later jar', async () => {
+  const first = path.resolve('first-tools'), second = path.resolve('second-tools');
+  const files = new Set([path.join(first, 'clafersg'), path.join(second, 'clafersg.jar')]);
+  const e = extension({}, files, 'linux', { toolsPath: '', pathEnv: [first, second].join(path.delimiter) });
+  await e.commands.get('clafer.instancesAlloy')();
+  assert.equal(e.terminals[0].options.shellPath, path.join(first, 'clafersg'));
+});
+
+test('Windows does not select a Unix-only solver launcher', async () => {
+  const e = extension({}, ['clafersg', 'claferIG.exe'], 'win32');
+  await e.commands.get('clafer.instancesAlloy')();
+  assert.equal(e.terminals.length, 0);
+  assert.match(e.errors[0], /clafersg was not found/);
+});
+
+test('registered Alloy command runs real static and temporal Java sessions', {
+  skip: !process.env.CLAFER_TEST_SOLVER, timeout: 120000,
+}, async (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'vscode Alloy '));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
+  const bundle = path.join(directory, 'Java tools'), models = path.join(directory, 'models & imports');
+  fs.mkdirSync(bundle); fs.mkdirSync(models);
+  const jar = path.join(bundle, 'clafersg.jar');
+  fs.copyFileSync(process.env.CLAFER_TEST_SOLVER, jar);
+  assert.ok(process.env.JAVA_HOME, 'JAVA_HOME is required for the integration check');
+  const java = path.join(process.env.JAVA_HOME, 'bin', process.platform === 'win32' ? 'java.exe' : 'java');
+  assert.ok(fs.existsSync(java));
+  const model = path.join(models, 'model & example.cfr');
+  fs.writeFileSync(path.join(models, 'library.cfr'), 'abstract Base\n  extra ?\n');
+  fs.writeFileSync(model, '//# OPTIONS --import=library.cfr\nFeature : Base\nassert [ no Feature.extra ]\n');
+  const settings = { claferIGArguments: ['--addtypes', '--ss=simple'], clafersgBackend: 'z3' };
+  const e = extension(settings, new Set([jar, java]), process.platform,
+    { toolsPath: bundle, pathEnv: path.dirname(java), modelPath: model });
+  async function run(input) {
+    await e.commands.get('clafer.instancesAlloy')();
+    assert.deepEqual(e.errors, []);
+    const { shellPath, shellArgs, cwd } = e.terminals.at(-1).options;
+    const env = { ...process.env, ...e.terminals.at(-1).options.env,
+      JAVA_TOOL_OPTIONS: '-Dclafer.executable=missing-vscode-test-compiler' };
+    delete env.JDK_JAVA_OPTIONS;
+    delete env._JAVA_OPTIONS;
+    const result = spawnSync(shellPath, shellArgs, { cwd, env, input, encoding: 'utf8', timeout: 45000 });
+    assert.ifError(result.error);
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.doesNotMatch(result.stdout + result.stderr, /Exception|Unknown command|Unknown option/);
+    return result.stdout;
+  }
+  const staticOutput = await run('n\ncheck\nS 2\nr\nn\nq\n');
+  assert.match(staticOutput, /=== Instance 1 Begin ===/);
+  assert.match(staticOutput, /Feature[^\n]*Base/);
+  assert.match(staticOutput, /1 with a counterexample/);
+  assert.match(staticOutput, /Global scope set to 2/);
+  fs.writeFileSync(model, 'Active ?\n[ initially no Active ]\n[ X some Active ]\n');
+  settings.claferIGArguments = ['--tl=2', '--addtypes'];
+  const temporalOutput = await run('tl 2\nfork 1\nq\n');
+  assert.match(temporalOutput, /=== Trace 1 Begin ===/);
+  assert.match(temporalOutput, /--- State 1 ---/);
+  assert.match(temporalOutput, /maximum trace length is 2/);
 });

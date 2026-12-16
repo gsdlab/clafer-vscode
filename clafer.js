@@ -165,7 +165,7 @@ function characterIndent(text) {
 const BACKENDS = [
   { backend: 'auto', description: 'Choco for a static model, Alloy for a temporal one; Z3 for real, double or a large integer range' },
   { backend: 'choco', description: 'static models' },
-  { backend: 'alloy', description: 'temporal models' },
+  { backend: 'alloy', description: 'static and temporal models' },
   { backend: 'z3', description: 'static and temporal models, with real, double and unbounded integers' },
 ];
 

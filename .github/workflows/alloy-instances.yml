@@ -1,0 +1,68 @@
+name: Java Alloy instances
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      intel_macos:
+        description: Run only Intel macOS compatibility checks
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: alloy-instances-${{ github.ref }}-${{ inputs.intel_macos || false }}
+  cancel-in-progress: true
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.intel_macos && '["macos-26-intel"]' || '["ubuntu-latest","windows-latest","macos-15"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+        working-directory: extension
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: extension
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: kbak/chocosolver
+          ref: dce8df8c37c090f0ddbd0307143789e430593aea # Alloy support from gsdlab/chocosolver#135, #136 and #138
+          path: java-tools
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: gsdlab/clafer
+          ref: 83085855355374e5c3769912b60ede83a4c9c7f3 # Source fixtures only; no Haskell build
+          path: reference-models
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: java-tools/**/pom.xml
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: extension/package-lock.json
+      - name: Build Java solver and language server
+        working-directory: java-tools
+        run: |
+          mvn -B -ntp -pl solver,lsp -am -DskipTests package
+          mkdir -p "$RUNNER_TEMP/clafer-tools"
+          cp solver/target/clafersg-*-jar-with-dependencies.jar "$RUNNER_TEMP/clafer-tools/clafersg.jar"
+          cp lsp/target/clafer-language-server-*-jar-with-dependencies.jar "$RUNNER_TEMP/clafer-tools/clafer-ls.jar"
+      - run: npm ci
+      - name: Registered commands and real Java Alloy sessions
+        env:
+          CLAFER_TEST_SOLVER: ${{ runner.temp }}/clafer-tools/clafersg.jar
+          CLAFER_LS_JAR: ${{ runner.temp }}/clafer-tools/clafer-ls.jar
+        run: npm test -- ../reference-models/test/positive
