@@ -62,9 +62,9 @@ function findTool(name) {
   return undefined;
 }
 
-/** The folder of the Clafer tools: the setting, or the folder of clafer on PATH. */
+/** The folder of the Clafer tools: the setting, or the selected compiler on PATH. */
 function toolsDir() {
-  const clafer = findTool('clafer');
+  const clafer = findTool(config().get('compiler', 'claferc'));
   return configuredTools() || (clafer ? path.dirname(fs.realpathSync(clafer)) : '');
 }
 
@@ -144,8 +144,8 @@ async function showErrors(document, errors) {
  */
 function compile(document, validate) {
   const file = document.uri.fsPath;
-  const clafer = findTool('clafer');
-  if (!clafer) return notFound('clafer');
+  const clafer = findTool(config().get('compiler', 'claferc'));
+  if (!clafer) return notFound(config().get('compiler', 'claferc'));
   running.get(file)?.kill();
   const args = [.../** @type {string[]} */ (config().get('arguments', [])), path.basename(file)];
   if (validate) args.unshift('--validate', `--tooldir=${toolsDir()}`);
@@ -228,7 +228,7 @@ async function instancesWithBackend() {
 
 /**
  * The jar of the language server: in the configured folder, next to clafer-ls on PATH, or in
- * the folder of clafer.
+ * the folder of the selected compiler.
  * @returns {string | undefined}
  */
 function serverJar() {

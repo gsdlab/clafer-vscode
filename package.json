@@ -15,7 +15,7 @@
     "onLanguage:clafer"
   ],
   "scripts": {
-    "test": "node --test test/compile.mjs test/server.mjs && node test/grammar.mjs"
+    "test": "node --test test/compile.mjs test/compiler.mjs test/server.mjs && node test/grammar.mjs"
   },
   "devDependencies": {
     "vscode-oniguruma": "^2.0.1",
@@ -139,7 +139,7 @@
         "clafer.toolsPath": {
           "type": "string",
           "default": "",
-          "markdownDescription": "The folder of the Clafer tools (`clafer`, `claferIG`, `clafersg`, `clafer-ls.jar`, `alloy6.2.0.jar`), e.g., an unpacked binary distribution. Empty: use the tools on `PATH`."
+          "markdownDescription": "The folder of the Clafer tools (`claferc`, `claferIG`, `clafersg`, `clafer-ls.jar`, `alloy6.2.0.jar`), e.g., an unpacked binary distribution. Empty: use the tools on `PATH`."
         },
         "clafer.languageServer": {
           "type": "boolean",
@@ -163,14 +163,12 @@
             "-m",
             "alloy",
             "-m",
-            "choco",
-            "-m",
             "html",
             "--self-contained",
             "-m",
             "clafer"
           ],
-          "markdownDescription": "The arguments of `clafer` for compilation; the model is added at the end. **Compile and Validate** also passes `--validate` and `--tooldir`."
+          "markdownDescription": "The arguments of the selected compiler; the model is added at the end. **Compile and Validate** also passes `--validate` and `--tooldir`. The default outputs are Alloy, HTML and explicit Clafer. Instance generation reads `.cfr` directly, so it does not need generated JavaScript."
         },
         "clafer.claferIGArguments": {
           "type": "array",
@@ -204,6 +202,15 @@
           "type": "boolean",
           "default": true,
           "description": "Compile a Clafer model when it is saved. Without the language server, also show the compiler's errors."
+        },
+        "clafer.compiler": {
+          "type": "string",
+          "enum": [
+            "claferc",
+            "clafer"
+          ],
+          "default": "claferc",
+          "markdownDescription": "The compiler for compilation and validation. `claferc` uses Java (Clafer Tools 0.6.1); select `clafer` to use an older Haskell installation explicitly."
         }
       }
     }
