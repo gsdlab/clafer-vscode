@@ -64,7 +64,8 @@ function findTool(name) {
 
 /** The folder of the Clafer tools: the setting, or the selected compiler on PATH. */
 function toolsDir() {
-  const clafer = findTool(config().get('compiler', 'claferc'));
+  const name = config().get('compiler', 'claferc');
+  const clafer = (name === 'claferc' && findTool('claferc.jar')) || findTool(name);
   return configuredTools() || (clafer ? path.dirname(fs.realpathSync(clafer)) : '');
 }
 
@@ -144,11 +145,15 @@ async function showErrors(document, errors) {
  */
 function compile(document, validate) {
   const file = document.uri.fsPath;
-  const clafer = findTool(config().get('compiler', 'claferc'));
-  if (!clafer) return notFound(config().get('compiler', 'claferc'));
+  const name = config().get('compiler', 'claferc');
+  const jar = name === 'claferc' ? findTool('claferc.jar') : undefined;
+  const clafer = findTool(jar ? 'java' : name);
+  if (!clafer) return notFound(jar ? 'java' : name);
   running.get(file)?.kill();
   const args = [.../** @type {string[]} */ (config().get('arguments', [])), path.basename(file)];
   if (validate) args.unshift('--validate', `--tooldir=${toolsDir()}`);
+  // Launch the Java bundle directly, including on Windows where the Unix launcher cannot run.
+  if (jar) args.unshift('-jar', jar);
   output.appendLine(`${clafer} ${args.join(' ')}`);
   if (validate) output.show(true); // the validation's results are in the output
   const child = childProcess.spawn(clafer, args, { cwd: path.dirname(file), env: toolsEnv() });

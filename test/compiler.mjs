@@ -11,7 +11,7 @@ const manifest = require('../package.json');
 const defaults = manifest.contributes.configuration.properties;
 const source = fs.readFileSync(new URL('../extension.js', import.meta.url), 'utf8');
 
-function extension(settings = {}, available = ['claferc', 'clafer']) {
+function extension(settings = {}, available = ['claferc', 'clafer'], platform = 'linux') {
   const commands = new Map(), spawned = [], errors = [];
   const tools = path.resolve('tools with spaces');
   const document = { uri: { fsPath: path.resolve('models with spaces/model.cfr') }, languageId: 'clafer', isUntitled: false, isDirty: false };
@@ -27,7 +27,7 @@ function extension(settings = {}, available = ['claferc', 'clafer']) {
     languages: { createDiagnosticCollection: () => disposable, registerDocumentSymbolProvider: () => disposable },
     SymbolKind: {},
   };
-  const context = { module: { exports: {} }, process: { platform: 'linux', env: { PATH: '' } }, require: (name) => {
+  const context = { module: { exports: {} }, process: { platform, env: { PATH: '' } }, require: (name) => {
     if (name === 'vscode') return vscode;
     if (name === 'vscode-languageclient/node') return {};
     if (name === './clafer') return require('../clafer.js');
@@ -68,4 +68,12 @@ test('missing Java compiler is reported without silently choosing Haskell', asyn
   await e.commands.get('clafer.compile')();
   assert.equal(e.spawned.length, 0);
   assert.match(e.errors[0], /claferc was not found/);
+});
+
+test('Windows Java bundle runs directly with Java and keeps paths as arguments', async () => {
+  const e = extension({}, ['claferc.jar', 'java.exe', 'clafer'], 'win32');
+  await e.commands.get('clafer.validate')();
+  assert.equal(e.spawned[0].file, path.join(e.tools, 'java.exe'));
+  assert.deepEqual(e.spawned[0].args.slice(0, 4), ['-jar', path.join(e.tools, 'claferc.jar'), '--validate', '--tooldir=' + e.tools]);
+  assert.equal(e.spawned[0].options.shell, undefined);
 });
