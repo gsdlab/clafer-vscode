@@ -78,3 +78,28 @@ npm test -- ../clafer/test/positive ../ClaferCaseStudies
 Compilation and **Compile and Validate** use `claferc` from Clafer Tools 0.6.1. Set `clafer.toolsPath` to the unpacked tools folder, or put it on `PATH`. The default outputs are Alloy, HTML and explicit Clafer; `clafersg` already loads the source `.cfr`, so generating a `.js` file is unnecessary.
 
 Existing `clafer.arguments` overrides are preserved. If yours contains `-m choco`, remove that pair to avoid the legacy JavaScript export path. For an older installation, explicitly select `"clafer.compiler": "clafer"`. **Instances (Alloy)** continues to use `claferIG`; migrating that backend is a separate step.
+
+### Real editor smoke tests
+
+`npm run test:host` launches an isolated VS Code 1.151.0 desktop using the
+[official extension test runner](https://code.visualstudio.com/api/working-with-extensions/testing-extension).
+Set `CLAFER_TOOLS` to a Java release bundle containing `claferc.jar`,
+`clafer-ls.jar` and `alloy6.2.0.jar`, with Java 21 on `PATH`. Headless Linux
+also needs Xvfb (`xvfb-run -a npm run test:host`). Missing tools fail the run.
+
+The extension activates through a real Clafer document. Separate fresh editor
+profiles test compilation with the language server disabled and live language
+services with it enabled. Checks cover compile-on-save, native output files,
+imported-file Problems and navigation, successful correction, Alloy validation,
+unsaved diagnostics, outline, definitions and server restart. The test copies
+the tools into a path containing spaces and proves a Haskell compiler tripwire
+works before requiring that no editor workflow invokes it. User editor settings
+and installed extensions are not reused. Reports and VS Code logs are retained
+under `test-results/`; editor interaction uses the real VS Code API rather than
+mouse automation. Instance terminals and the legacy claferIG command are outside
+this smoke.
+
+CI runs on Linux, Windows and Apple Silicon. Its Java bundle is pinned to the
+[release-packaging candidate](https://github.com/gsdlab/chocosolver/pull/127);
+update that revision when the reviewed release changes. The same smoke accepts
+an external candidate bundle for combined release acceptance.

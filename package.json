@@ -15,9 +15,11 @@
     "onLanguage:clafer"
   ],
   "scripts": {
-    "test": "node --test test/compile.mjs test/compiler.mjs test/server.mjs && node test/grammar.mjs"
+    "test": "node --test test/compile.mjs test/compiler.mjs test/server.mjs && node test/grammar.mjs",
+    "test:host": "node test/host/run.cjs"
   },
   "devDependencies": {
+    "@vscode/test-electron": "3.1.0",
     "vscode-oniguruma": "^2.0.1",
     "vscode-textmate": "^9.3.2"
   },
