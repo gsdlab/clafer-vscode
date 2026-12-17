@@ -1,0 +1,78 @@
+name: Real VS Code extension host
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: extension-host-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: gsdlab/chocosolver
+          ref: 7080099cac2c0cf44bddae3596da22acb60b44ca # release-0-6-1 with Java release packaging (#127)
+          path: java-tools
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: gsdlab/clafer
+          ref: 83085855355374e5c3769912b60ede83a4c9c7f3 # Source fixtures only; no Haskell build
+          path: reference-models
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: java-tools/**/pom.xml
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Build the Java release bundle
+        working-directory: java-tools
+        run: |
+          mvn -B -ntp -DskipTests package
+          python release/package.py
+      - run: npm ci
+      - name: Existing extension checks with the actual language server
+        env:
+          CLAFER_LS_JAR: ${{ github.workspace }}/java-tools/target/release/bundle/clafer-ls.jar
+        run: |
+          node --test test/compile.mjs test/compiler.mjs test/server.mjs
+          node test/grammar.mjs reference-models/test/positive
+      - name: Real editor and Java compiler, with Haskell blocked
+        id: smoke
+        env:
+          CLAFER_TOOLS: ${{ github.workspace }}/java-tools/target/release/bundle
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a npm run test:host
+          else
+            npm run test:host
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && steps.smoke.outcome != 'skipped'
+        with:
+          name: extension-host-${{ matrix.os }}
+          path: test-results/
+          if-no-files-found: error
