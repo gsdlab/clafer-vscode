@@ -1,5 +1,7 @@
 # Release 0.6.1 unreleased
 
+* Exercise **Clafer: Instances (Alloy)** in the real VS Code extension host terminal across static and temporal models (using the `clafersg` launcher when present): verify Alloy is chosen even with `clafer.clafersgBackend` set to `z3`, workspace `clafer.claferIGArguments` (`--scope 2`) overrides user settings, `saveScopes`/`save`/`dot` write artifacts, rerunning replaces the previous terminal, and `q` exits cleanly. Block and check both Haskell `clafer` and `claferIG` executables in the host harness; neither may appear in the Java release bundle.
+
 * Test the real VS Code extension host with the Java release bundle: activation, compile-on-save, imported-file Problems navigation, validation, live language-server features and restart. Haskell compiler invocations are blocked and checked.
 
 * Run Instances (Alloy) with Java clafersg while preserving the command and existing Alloy argument settings. Prefer the solver launcher within each tools folder so its Java options and native solver setup are preserved; use the jar as a fallback. Exercise both paths with static and temporal Alloy sessions in CI.
