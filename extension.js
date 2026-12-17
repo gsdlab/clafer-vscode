@@ -237,7 +237,18 @@ async function instances(generator, backend) {
     backend ??= /** @type {string} */ (config().get('clafersgBackend', 'auto'));
     shellArgs = clafersgArguments(path.basename(file), backend);
   }
-  if (found.isJar) shellArgs.unshift('--enable-native-access=ALL-UNNAMED', '-jar', found.file);
+  if (found.isJar) {
+    const javaArgs = ['--enable-native-access=ALL-UNNAMED'];
+    // Match the Unix launcher's optimized MiniSat prover when the bundle includes it.
+    if (process.platform !== 'win32') {
+      const library = process.platform === 'darwin' ? 'libminisatprover.dylib' : 'libminisatprover.so';
+      const prover = path.join(path.dirname(fs.realpathSync(found.file)), 'lib', library);
+      if (fs.existsSync(prover) && fs.statSync(prover).isFile()) {
+        javaArgs.push(`-Dalloy.native.lib.minisatprover=${prover}`);
+      }
+    }
+    shellArgs.unshift(...javaArgs, '-jar', found.file);
+  }
   const name = `clafersg, ${backend}`;
   // a new run replaces the previous one of that generator, instead of leaving its terminal behind
   terminals.get(`${file} ${generator}`)?.dispose();

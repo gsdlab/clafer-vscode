@@ -80,7 +80,9 @@ function extension(settings = {}, available = ['claferc', 'clafer'], platform = 
     if (name === 'vscode') return vscode;
     if (name === 'vscode-languageclient/node') return { LanguageClient: FakeClient };
     if (name === './clafer') return require('../clafer.js');
-    if (name === 'fs') return { existsSync: hasFile, statSync: () => ({ isFile: () => true }), realpathSync: (file) => file };
+    if (name === 'fs') return { existsSync: hasFile,
+      statSync: (file) => ({ isFile: () => !extra.directories?.has(file) }),
+      realpathSync: (file) => extra.realPaths?.get(file) ?? file };
     if (name === 'child_process') return { spawn: (file, args, options) => {
       spawned.push({ file, args: Array.from(args), options });
       const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter() });
@@ -201,7 +203,7 @@ test('a failed Java build publishes imported diagnostics and a successful rebuil
   assert.equal(e.diagnostics.has(e.imported.uri.toString()), false);
 });
 
-for (const platform of ['linux', 'win32']) {
+for (const platform of ['linux', 'darwin', 'win32']) {
   test(`Alloy command uses Java on ${platform} and preserves saved options`, async () => {
     const java = platform === 'win32' ? 'java.exe' : 'java';
     const e = extension({ claferIGArguments: ['--diff', '--addtypes', '--ss=none', '--maxint=7'], clafersgBackend: 'z3' },
@@ -223,6 +225,55 @@ for (const platform of ['linux', 'win32']) {
     assert.equal(e.terminals[1].disposed, false);
   });
 }
+
+for (const platform of ['linux', 'darwin', 'win32']) {
+  test(`instance commands preserve the bundled MiniSat prover on ${platform}`, async () => {
+    const java = platform === 'win32' ? 'java.exe' : 'java';
+    const e = extension({ clafersgBackend: 'alloy' },
+      ['clafersg.jar', java, 'libminisatprover.so', 'libminisatprover.dylib'], platform, { pick: 'alloy' });
+    const library = platform === 'darwin' ? 'libminisatprover.dylib' : 'libminisatprover.so';
+    const javaArgs = ['--enable-native-access=ALL-UNNAMED'];
+    if (platform !== 'win32') javaArgs.push('-Dalloy.native.lib.minisatprover=' + path.join(e.tools, 'lib', library));
+    javaArgs.push('-jar', path.join(e.tools, 'clafersg.jar'));
+    for (const command of ['clafer.instancesAlloy', 'clafer.instancesChoco', 'clafer.instancesBackend']) {
+      await e.commands.get(command)();
+      const terminal = e.terminals.at(-1);
+      assert.equal(terminal.options.shellPath, path.join(e.tools, java));
+      assert.deepEqual(terminal.options.shellArgs.slice(0, javaArgs.length), javaArgs);
+      assert.deepEqual(terminal.options.shellArgs.slice(javaArgs.length), command === 'clafer.instancesAlloy'
+        ? ['--diff', '--addtypes', '--backend', 'alloy', '--repl', '--file', 'model.cfr']
+        : ['--backend', 'alloy', '--repl', '--prettify', '--file', 'model.cfr']);
+    }
+  });
+}
+
+for (const platform of ['linux', 'darwin']) {
+  test(`MiniSat selection on ${platform} ignores directories and libraries for the other platform`, async () => {
+    const tools = path.resolve('tools with spaces');
+    const library = platform === 'darwin' ? 'libminisatprover.dylib' : 'libminisatprover.so';
+    for (const directory of [false, true]) {
+      const files = new Set(['clafersg.jar', 'java', 'lib/libminisatprover.so', 'lib/libminisatprover.dylib']
+        .map((file) => path.join(tools, file)));
+      const prover = path.join(tools, 'lib', library);
+      if (!directory) files.delete(prover);
+      const e = extension({}, files, platform, { directories: new Set(directory ? [prover] : []) });
+      await e.commands.get('clafer.instancesAlloy')();
+      assert.deepEqual(e.terminals[0].options.shellArgs.slice(0, 3),
+        ['--enable-native-access=ALL-UNNAMED', '-jar', path.join(tools, 'clafersg.jar')]);
+    }
+  });
+}
+
+test('MiniSat comes from the selected solver installation, resolving jar symlinks', async () => {
+  const tools = path.resolve('tools with spaces'), bundle = path.resolve('solver bundle');
+  const jar = path.join(tools, 'clafersg.jar'), realJar = path.join(bundle, 'clafersg.jar');
+  const prover = path.join(bundle, 'lib', 'libminisatprover.so');
+  const files = new Set([jar, realJar, prover, path.join(tools, 'java'), path.join(tools, 'lib', 'libminisatprover.so')]);
+  const e = extension({}, files, 'linux', { realPaths: new Map([[jar, realJar]]) });
+  await e.commands.get('clafer.instancesAlloy')();
+  assert.deepEqual(e.terminals[0].options.shellArgs.slice(0, 4),
+    ['--enable-native-access=ALL-UNNAMED', '-Dalloy.native.lib.minisatprover=' + prover, '-jar', jar]);
+});
 
 test('Alloy requires clafersg even when the retired executable is installed', async () => {
   const e = extension({}, ['claferIG']);

@@ -2,7 +2,7 @@
 
 * Test the real VS Code extension host with the Java release bundle: activation, compile-on-save, imported-file Problems navigation, validation, live language-server features and restart. Haskell compiler invocations are blocked and checked.
 
-* Run Instances (Alloy) with Java clafersg while preserving the command and existing Alloy argument settings. Launch solver jars directly on Windows and Unix, and exercise static and temporal Alloy sessions in CI.
+* Run Instances (Alloy) with Java clafersg while preserving the command and existing Alloy argument settings. Launch solver jars directly on Windows and Unix, preserving an installed optimized MiniSat prover on Linux and macOS, and exercise static and temporal Alloy sessions in CI.
 
 * Recognize Java build diagnostics in `file:line:column: message` form, including imported files, Windows paths and URLs. Build errors appear in Problems with source navigation when the language server is disabled or unavailable; successful rebuilds clear them. Legacy multiline diagnostics remain supported.
 
