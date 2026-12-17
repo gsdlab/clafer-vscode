@@ -141,7 +141,7 @@
         "clafer.toolsPath": {
           "type": "string",
           "default": "",
-          "markdownDescription": "The folder of the Clafer tools (`claferc`, `claferIG`, `clafersg`, `clafer-ls.jar`, `alloy6.2.0.jar`), e.g., an unpacked binary distribution. Empty: use the tools on `PATH`."
+          "markdownDescription": "The folder of the Clafer tools (`claferc`, `clafersg`, `clafer-ls.jar`, `alloy6.2.0.jar`), e.g., an unpacked binary distribution. Empty: use the tools on `PATH`."
         },
         "clafer.languageServer": {
           "type": "boolean",
@@ -181,7 +181,7 @@
             "--diff",
             "--addtypes"
           ],
-          "markdownDescription": "The arguments of `claferIG` for **Clafer: Instances (Alloy)**; the model is added at the end. By default, `--diff` shows each next instance, or state of a trace, as its changes, and `--addtypes` shows the types of the clafers, e.g., `A : P`."
+          "markdownDescription": "Additional clafersg arguments for **Clafer: Instances (Alloy)**. The setting name is retained for compatibility; Java Alloy, REPL mode and the source file are selected automatically. By default, `--diff` shows each next instance, or state of a trace, as its changes, and `--addtypes` shows the types of the clafers, e.g., `A : P`."
         },
         "clafer.clafersgBackend": {
           "type": "string",
@@ -195,7 +195,7 @@
           "markdownEnumDescriptions": [
             "Choco for a static model, Alloy for a temporal one; Z3 for a static model with `real` or `double`, or an integer range that Choco cannot represent.",
             "Choco: static models.",
-            "Alloy: temporal models.",
+            "Alloy: static and temporal models.",
             "Z3: static and temporal models, with `real`, `double` and unbounded integers."
           ],
           "markdownDescription": "The backend of `clafersg` (`--backend`) for **Clafer: Instances (clafersg)**. `auto` passes no `--backend`, so it also works with Clafer Tools 0.6.0; the others need Clafer Tools 0.6.1. **Clafer: Instances (clafersg, Choose Backend)** asks for the backend of one run."
