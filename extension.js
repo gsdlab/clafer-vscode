@@ -64,9 +64,9 @@ function findTool(name) {
 
 /**
  * Finds a compiler or solver on PATH (with clafer.toolsPath first).
- * For Java tools, checks each directory for its jar before an executable
- * so an earlier launcher on PATH is never shadowed by a later jar, and Windows does not
- * match an extensionless Unix shell script.
+ * Prefer the solver launcher in each directory so it owns the JVM options;
+ * use its jar only as a fallback. The compiler still prefers its jar.
+ * Directory precedence is preserved, and Windows skips Unix shell scripts.
  * @param {string} name
  * @returns {{ file: string, isJar: boolean } | undefined}
  */
@@ -76,6 +76,10 @@ function findInstallation(name) {
     ? (javaTool ? ['.exe', '.cmd', '.bat'] : ['.exe', '.cmd', '.bat', ''])
     : [''];
   for (const dir of (toolsEnv().PATH || '').split(path.delimiter).filter(Boolean)) {
+    if (name === 'clafersg') {
+      const launcher = path.join(dir, name + (process.platform === 'win32' ? '.cmd' : ''));
+      if (fs.existsSync(launcher) && fs.statSync(launcher).isFile()) return { file: launcher, isJar: false };
+    }
     if (javaTool) {
       const jar = path.join(dir, name + '.jar');
       if (fs.existsSync(jar) && fs.statSync(jar).isFile()) return { file: jar, isJar: true };
@@ -214,6 +218,24 @@ async function activeModel() {
 }
 
 /**
+ * Windows terminals need cmd.exe to run batch launchers. Pass the quoted command
+ * through the environment so terminal argument quoting and percent expansion do
+ * not change paths or options. Disable delayed expansion to preserve exclamation marks.
+ * @param {string} shellPath
+ * @param {string[]} shellArgs
+ */
+function solverTerminal(shellPath, shellArgs) {
+  const env = toolsEnv();
+  if (process.platform === 'win32' && /\.(cmd|bat)$/i.test(shellPath)) {
+    const quote = (value) => '"' + value.replace(/(\\*)"/g, '$1$1""').replace(/(\\+)$/g, '$1$1') + '"';
+    env.CLAFER_LAUNCHER_COMMAND = [shellPath, ...shellArgs].map(quote).join(' ');
+    return { shellPath: process.env.ComSpec || 'cmd.exe',
+      shellArgs: ['/d', '/v:off', '/c', '%CLAFER_LAUNCHER_COMMAND%'], env };
+  }
+  return { shellPath, shellArgs, env };
+}
+
+/**
  * Runs clafersg for the model in a terminal, with explicit Alloy or a selected backend
  * (by default, the setting clafer.clafersgBackend).
  * @param {'alloy' | 'clafersg'} generator
@@ -254,7 +276,7 @@ async function instances(generator, backend) {
   terminals.get(`${file} ${generator}`)?.dispose();
   const terminal = vscode.window.createTerminal({
     name: `${path.basename(file)} (${name})`,
-    shellPath, shellArgs, cwd: path.dirname(file), env: toolsEnv(),
+    ...solverTerminal(shellPath, shellArgs), cwd: path.dirname(file),
   });
   terminals.set(`${file} ${generator}`, terminal);
   terminal.show();

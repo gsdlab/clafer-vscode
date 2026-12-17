@@ -76,7 +76,7 @@ function extension(settings = {}, available = ['claferc', 'clafer'], platform = 
     start() { servers.push({ ...this.serverOptions, args: Array.from(this.serverOptions.args) }); return Promise.resolve(); }
     stop() { return Promise.resolve(); }
   }
-  const context = { module: { exports: {} }, process: { platform, env: { PATH: extra.pathEnv ?? '' } }, require: (name) => {
+  const context = { module: { exports: {} }, process: { platform, env: { ...extra.env, PATH: extra.pathEnv ?? '' } }, require: (name) => {
     if (name === 'vscode') return vscode;
     if (name === 'vscode-languageclient/node') return { LanguageClient: FakeClient };
     if (name === './clafer') return require('../clafer.js');
@@ -311,6 +311,40 @@ test('solver launcher on an earlier PATH entry takes precedence over a later jar
   assert.equal(e.terminals[0].options.shellPath, path.join(first, 'clafersg'));
 });
 
+for (const platform of ['linux', 'darwin', 'win32']) {
+  test(`all instance commands prefer the solver launcher beside its jar on ${platform}`, async () => {
+    const launcher = platform === 'win32' ? 'clafersg.cmd' : 'clafersg';
+    // No Java is visible to the extension: the launcher owns JVM selection and options.
+    const e = extension({ clafersgBackend: 'z3', claferIGArguments: ['--ss=none', '--maxint=7'] },
+      [launcher, 'clafersg.jar'], platform, { pick: 'alloy' });
+    for (const command of ['clafer.instancesAlloy', 'clafer.instancesChoco', 'clafer.instancesBackend']) {
+      await e.commands.get(command)();
+      assert.deepEqual(e.errors, []);
+      const options = e.terminals.at(-1).options;
+      const args = command === 'clafer.instancesAlloy'
+        ? ['--ss=none', '--maxint=7', '--backend', 'alloy', '--repl', '--file', 'model.cfr']
+        : ['--backend', command === 'clafer.instancesChoco' ? 'z3' : 'alloy', '--repl', '--prettify', '--file', 'model.cfr'];
+      if (platform === 'win32') {
+        assert.equal(options.shellPath, 'cmd.exe');
+        assert.deepEqual(options.shellArgs, ['/d', '/v:off', '/c', '%CLAFER_LAUNCHER_COMMAND%']);
+        assert.equal(options.env.CLAFER_LAUNCHER_COMMAND, [path.join(e.tools, launcher), ...args].map(a => `"${a}"`).join(' '));
+      } else {
+        assert.equal(options.shellPath, path.join(e.tools, launcher));
+        assert.deepEqual(options.shellArgs, args);
+      }
+    }
+  });
+}
+
+test('solver jar in an earlier folder wins over a later launcher', async () => {
+  const first = path.resolve('first-tools'), second = path.resolve('second-tools');
+  const files = new Set([path.join(first, 'clafersg.jar'), path.join(second, 'clafersg'), path.join(second, 'java')]);
+  const e = extension({}, files, 'linux', { toolsPath: first, pathEnv: second });
+  await e.commands.get('clafer.instancesAlloy')();
+  assert.deepEqual(e.terminals[0].options.shellArgs.slice(0, 3),
+    ['--enable-native-access=ALL-UNNAMED', '-jar', path.join(first, 'clafersg.jar')]);
+});
+
 test('Windows does not select a Unix-only solver launcher', async () => {
   const e = extension({}, ['clafersg', 'claferIG.exe'], 'win32');
   await e.commands.get('clafer.instancesAlloy')();
@@ -318,31 +352,66 @@ test('Windows does not select a Unix-only solver launcher', async () => {
   assert.match(e.errors[0], /clafersg was not found/);
 });
 
-test('registered Alloy command runs real static and temporal Java sessions', {
+test('launcher preserves its setup and literal arguments through the terminal command', async (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'launcher & %CLAFER_TEST_LITERAL% '));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const windows = process.platform === 'win32';
+  const launcher = path.join(directory, windows ? 'clafersg.cmd' : 'clafersg');
+  fs.writeFileSync(path.join(directory, 'capture.cjs'),
+    'console.log(JSON.stringify({setup: process.env.CLAFER_TEST_SETUP, args: process.argv.slice(2)}))');
+  fs.writeFileSync(launcher, windows
+    ? '@echo off\r\nset CLAFER_TEST_SETUP=from-launcher\r\n"%CLAFER_TEST_NODE%" "%~dp0capture.cjs" %*\r\nexit /b %errorlevel%\r\n'
+    : '#!/bin/sh\nexport CLAFER_TEST_SETUP=from-launcher\nexec "$CLAFER_TEST_NODE" "$(dirname "$0")/capture.cjs" "$@"\n');
+  fs.chmodSync(launcher, 0o755);
+  const args = ['--diff', 'space & %CLAFER_TEST_LITERAL% ! ^', 'embedded" & quote', 'slash\\"quote', 'trailing\\', ''];
+  const model = path.join(directory, 'model & %CLAFER_TEST_LITERAL% ! ^.cfr');
+  const e = extension({ claferIGArguments: args }, new Set([launcher, path.join(directory, 'clafersg.jar')]), process.platform,
+    { toolsPath: directory, pathEnv: process.env.PATH, modelPath: model,
+      env: { ComSpec: process.env.ComSpec, CLAFER_TEST_NODE: process.execPath, CLAFER_TEST_LITERAL: 'must-not-expand' } });
+  await e.commands.get('clafer.instancesAlloy')();
+  assert.deepEqual(e.errors, []);
+  const { shellPath, shellArgs, cwd, env } = e.terminals[0].options;
+  const result = spawnSync(shellPath, shellArgs, { cwd, env: { ...process.env, ...env }, encoding: 'utf8', timeout: 10000 });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), {
+    setup: 'from-launcher', args: [...args, '--backend', 'alloy', '--repl', '--file', path.basename(model)],
+  });
+});
+
+for (const mode of ['jar', 'launcher']) {
+test(`registered Alloy command runs real static and temporal sessions through the ${mode}`, {
   skip: !process.env.CLAFER_TEST_SOLVER, timeout: 120000,
 }, async (t) => {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'vscode Alloy '));
   t.after(() => fs.rmSync(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
-  const bundle = path.join(directory, 'Java tools'), models = path.join(directory, 'models & imports');
+  const bundle = path.join(directory, 'Java tools & %CLAFER_TEST_LITERAL% ! bundle'), models = path.join(directory, 'models & imports');
   fs.mkdirSync(bundle); fs.mkdirSync(models);
   const jar = path.join(bundle, 'clafersg.jar');
   fs.copyFileSync(process.env.CLAFER_TEST_SOLVER, jar);
+  const launcher = path.join(bundle, process.platform === 'win32' ? 'clafersg.cmd' : 'clafersg');
+  if (mode === 'launcher') {
+    fs.copyFileSync(path.join(path.dirname(process.env.CLAFER_TEST_SOLVER), path.basename(launcher)), launcher);
+    fs.chmodSync(launcher, 0o755);
+  }
   const javaName = process.platform === 'win32' ? 'java.exe' : 'java';
   const java = process.env.JAVA_HOME
     ? path.join(process.env.JAVA_HOME, 'bin', javaName)
     : (process.env.PATH || '').split(path.delimiter).filter(Boolean)
         .map((dir) => path.join(dir, javaName)).find((file) => fs.existsSync(file));
   assert.ok(java && fs.existsSync(java), 'Java 21+ is required (via JAVA_HOME or PATH) for the integration check');
-  const model = path.join(models, 'model & example.cfr');
+  const model = path.join(models, 'model & %CLAFER_TEST_LITERAL% ! ^ example.cfr');
   fs.writeFileSync(path.join(models, 'library.cfr'), 'abstract Base\n  extra ?\n');
   fs.writeFileSync(model, '//# OPTIONS --import=library.cfr\nFeature : Base\nassert [ no Feature.extra ]\n');
   const settings = { claferIGArguments: ['--addtypes', '--ss=simple'], clafersgBackend: 'z3' };
-  const e = extension(settings, new Set([jar, java]), process.platform,
-    { toolsPath: bundle, pathEnv: path.dirname(java), modelPath: model });
+  const e = extension(settings, new Set([jar, java, ...(mode === 'launcher' ? [launcher] : [])]), process.platform,
+    { toolsPath: bundle, pathEnv: [path.dirname(java), process.env.PATH].join(path.delimiter), modelPath: model,
+      env: { ComSpec: process.env.ComSpec, CLAFER_TEST_LITERAL: 'must-not-expand' } });
   async function run(input) {
     await e.commands.get('clafer.instancesAlloy')();
     assert.deepEqual(e.errors, []);
     const { shellPath, shellArgs, cwd } = e.terminals.at(-1).options;
+    assert.equal(shellPath, mode === 'jar' ? java : process.platform === 'win32' ? process.env.ComSpec || 'cmd.exe' : launcher);
     const env = { ...process.env, ...e.terminals.at(-1).options.env,
       JAVA_TOOL_OPTIONS: '-Dclafer.executable=missing-vscode-test-compiler' };
     delete env.JDK_JAVA_OPTIONS;
@@ -365,3 +434,4 @@ test('registered Alloy command runs real static and temporal Java sessions', {
   assert.match(temporalOutput, /--- State 1 ---/);
   assert.match(temporalOutput, /maximum trace length is 2/);
 });
+}

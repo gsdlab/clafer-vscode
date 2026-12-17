@@ -59,6 +59,7 @@ jobs:
           mvn -B -ntp -pl solver,lsp -am -DskipTests package
           mkdir -p "$RUNNER_TEMP/clafer-tools"
           cp solver/target/clafersg-*-jar-with-dependencies.jar "$RUNNER_TEMP/clafer-tools/clafersg.jar"
+          cp solver/clafersg release/clafersg.cmd "$RUNNER_TEMP/clafer-tools/"
           cp lsp/target/clafer-language-server-*-jar-with-dependencies.jar "$RUNNER_TEMP/clafer-tools/clafer-ls.jar"
       - run: npm ci
       - name: Registered commands and real Java Alloy sessions

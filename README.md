@@ -73,9 +73,10 @@ npm install
 npm test -- ../clafer/test/positive ../ClaferCaseStudies
 ```
 
-Set `CLAFER_TEST_SOLVER` to a compatible `clafersg.jar` and make Java 21+ available
+Set `CLAFER_TEST_SOLVER` to a compatible `clafersg.jar` beside its `clafersg` and
+`clafersg.cmd` launchers and make Java 21+ available
 through `JAVA_HOME` or `PATH` to also exercise static and temporal Alloy sessions
-through the registered instance command.
+through the registered instance command, using both the launcher and jar fallback.
 These checks stub the editor UI and run the resulting command with the real JVM.
 CI runs them on Linux, Windows and Apple Silicon; Intel macOS is manual-only.
 
@@ -83,7 +84,7 @@ CI runs them on Linux, Windows and Apple Silicon; Intel macOS is manual-only.
 
 Compilation and **Compile and Validate** use `claferc` from Clafer Tools 0.6.1. Set `clafer.toolsPath` to the unpacked tools folder, or put it on `PATH`. The default outputs are Alloy, HTML and explicit Clafer; `clafersg` already loads the source `.cfr`, so generating a `.js` file is unnecessary.
 
-Existing `clafer.arguments` overrides are preserved. If yours contains `-m choco`, remove that pair to avoid the legacy JavaScript export path. For an older installation, explicitly select `"clafer.compiler": "clafer"`. **Instances (Alloy)** runs `clafersg --backend alloy --repl` and no longer needs `claferIG`. Existing `clafer.claferIGArguments` overrides are preserved. Both instance commands use `clafersg.jar` directly when installed, including on Windows. On Linux and macOS, they preserve the optimized MiniSat prover when `lib/libminisatprover.so` or `lib/libminisatprover.dylib`, respectively, is installed next to the jar; otherwise Alloy uses its bundled solver.
+Existing `clafer.arguments` overrides are preserved. If yours contains `-m choco`, remove that pair to avoid the legacy JavaScript export path. For an older installation, explicitly select `"clafer.compiler": "clafer"`. **Instances (Alloy)** runs `clafersg --backend alloy --repl` and no longer needs `claferIG`. Existing `clafer.claferIGArguments` overrides are preserved. All instance commands prefer the `clafersg` launcher (`clafersg.cmd` on Windows) within each tools folder, preserving its Java options and native solver setup. They fall back to `clafersg.jar` when that folder has no launcher. Earlier folders still take precedence over later ones. The jar fallback also uses an optimized MiniSat prover installed beside the jar on Linux or macOS.
 
 ### Real editor smoke tests
 
