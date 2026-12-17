@@ -262,10 +262,10 @@ async function instances(generator, backend) {
   }
   if (found.isJar) {
     const javaArgs = ['--enable-native-access=ALL-UNNAMED'];
-    // Match the Unix launcher's optimized MiniSat prover when the bundle includes it.
-    if (process.platform !== 'win32') {
-      const library = process.platform === 'darwin' ? 'libminisatprover.dylib' : 'libminisatprover.so';
-      const prover = path.join(path.dirname(fs.realpathSync(found.file)), 'lib', library);
+    // Match the launchers' optimized MiniSat prover when the bundle includes it for this OS and CPU.
+    const library = proverLibrary();
+    if (library) {
+      const prover = path.join(path.dirname(fs.realpathSync(found.file)), 'lib', ...library);
       if (fs.existsSync(prover) && fs.statSync(prover).isFile()) {
         javaArgs.push(`-Dalloy.native.lib.minisatprover=${prover}`);
       }
@@ -281,6 +281,18 @@ async function instances(generator, backend) {
   });
   terminals.set(`${file} ${generator}`, terminal);
   terminal.show();
+}
+
+/**
+ * The optimized MiniSat prover in the bundle's lib/, as the clafersg launchers find it: the folder for
+ * this OS and CPU and the library's name, or undefined on a platform without one.
+ * @returns {[string, string] | undefined}
+ */
+function proverLibrary() {
+  const cpu = { x64: 'x86_64', arm64: process.platform === 'linux' ? 'aarch64' : 'arm64' }[process.arch];
+  const system = { linux: ['linux', 'libminisatprover.so'], darwin: ['macos', 'libminisatprover.dylib'],
+    win32: ['windows', 'minisatprover.dll'] }[process.platform];
+  return cpu && system ? [`${system[0]}-${cpu}`, system[1]] : undefined;
 }
 
 /** Asks for a backend of clafersg, the setting's first, and runs clafersg with it. */

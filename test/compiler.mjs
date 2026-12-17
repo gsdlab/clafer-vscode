@@ -14,6 +14,7 @@ const defaults = manifest.contributes.configuration.properties;
 const source = fs.readFileSync(new URL('../extension.js', import.meta.url), 'utf8');
 
 function extension(settings = {}, available = ['claferc', 'clafer'], platform = 'linux', extra = {}) {
+  const arch = extra.arch ?? 'x64';
   const commands = new Map(), spawned = [], children = [], errors = [], servers = [];
   const diagnostics = new Map(), statuses = [], terminals = [];
   let configListener;
@@ -76,7 +77,7 @@ function extension(settings = {}, available = ['claferc', 'clafer'], platform = 
     start() { servers.push({ ...this.serverOptions, args: Array.from(this.serverOptions.args) }); return Promise.resolve(); }
     stop() { return Promise.resolve(); }
   }
-  const context = { module: { exports: {} }, process: { platform, env: { ...extra.env, PATH: extra.pathEnv ?? '' } }, require: (name) => {
+  const context = { module: { exports: {} }, process: { platform, arch, env: { ...extra.env, PATH: extra.pathEnv ?? '' } }, require: (name) => {
     if (name === 'vscode') return vscode;
     if (name === 'vscode-languageclient/node') return { LanguageClient: FakeClient };
     if (name === './clafer') return require('../clafer.js');
@@ -287,15 +288,23 @@ for (const platform of ['linux', 'darwin', 'win32']) {
   });
 }
 
-for (const platform of ['linux', 'darwin', 'win32']) {
-  test(`instance commands preserve the bundled MiniSat prover on ${platform}`, async () => {
+const PROVERS = [
+  ['linux', 'x64', 'linux-x86_64', 'libminisatprover.so'], ['linux', 'arm64', 'linux-aarch64', 'libminisatprover.so'],
+  ['darwin', 'arm64', 'macos-arm64', 'libminisatprover.dylib'], ['darwin', 'x64', 'macos-x86_64', 'libminisatprover.dylib'],
+  ['win32', 'x64', 'windows-x86_64', 'minisatprover.dll'], ['win32', 'arm64', 'windows-arm64', 'minisatprover.dll'],
+];
+
+for (const [platform, arch, folder, library] of PROVERS) {
+  test(`instance commands preserve the bundled MiniSat prover on ${platform} ${arch}`, async () => {
     const java = platform === 'win32' ? 'java.exe' : 'java';
-    const e = extension({ clafersgBackend: 'alloy' },
-      ['clafersg.jar', java, 'libminisatprover.so', 'libminisatprover.dylib'], platform, { pick: 'alloy' });
-    const library = platform === 'darwin' ? 'libminisatprover.dylib' : 'libminisatprover.so';
-    const javaArgs = ['--enable-native-access=ALL-UNNAMED'];
-    if (platform !== 'win32') javaArgs.push('-Dalloy.native.lib.minisatprover=' + path.join(e.tools, 'lib', library));
-    javaArgs.push('-jar', path.join(e.tools, 'clafersg.jar'));
+    const tools = path.resolve('tools with spaces');
+    // Every platform's library is installed; only this one's is passed.
+    const files = new Set(['clafersg.jar', java, ...PROVERS.map(([, , f, l]) => path.join('lib', f, l))]
+      .map((file) => path.join(tools, file)));
+    const e = extension({ clafersgBackend: 'alloy' }, files, platform, { pick: 'alloy', arch });
+    const javaArgs = ['--enable-native-access=ALL-UNNAMED',
+      '-Dalloy.native.lib.minisatprover=' + path.join(e.tools, 'lib', folder, library),
+      '-jar', path.join(e.tools, 'clafersg.jar')];
     for (const command of ['clafer.instancesAlloy', 'clafer.instancesChoco', 'clafer.instancesBackend']) {
       await e.commands.get(command)();
       const terminal = e.terminals.at(-1);
@@ -308,16 +317,18 @@ for (const platform of ['linux', 'darwin', 'win32']) {
   });
 }
 
-for (const platform of ['linux', 'darwin']) {
-  test(`MiniSat selection on ${platform} ignores directories and libraries for the other platform`, async () => {
+for (const [platform, arch, folder, library] of PROVERS) {
+  test(`MiniSat selection on ${platform} ${arch} ignores directories and libraries for the other platforms`, async () => {
     const tools = path.resolve('tools with spaces');
-    const library = platform === 'darwin' ? 'libminisatprover.dylib' : 'libminisatprover.so';
+    const java = platform === 'win32' ? 'java.exe' : 'java';
     for (const directory of [false, true]) {
-      const files = new Set(['clafersg.jar', 'java', 'lib/libminisatprover.so', 'lib/libminisatprover.dylib']
+      // The other platforms' libraries, and the old lib/ without a platform folder.
+      const files = new Set(['clafersg.jar', java, 'lib/libminisatprover.so', 'lib/libminisatprover.dylib',
+        'lib/minisatprover.dll', ...PROVERS.map(([, , f, l]) => path.join('lib', f, l))]
         .map((file) => path.join(tools, file)));
-      const prover = path.join(tools, 'lib', library);
+      const prover = path.join(tools, 'lib', folder, library);
       if (!directory) files.delete(prover);
-      const e = extension({}, files, platform, { directories: new Set(directory ? [prover] : []) });
+      const e = extension({}, files, platform, { arch, directories: new Set(directory ? [prover] : []) });
       await e.commands.get('clafer.instancesAlloy')();
       assert.deepEqual(e.terminals[0].options.shellArgs.slice(0, 3),
         ['--enable-native-access=ALL-UNNAMED', '-jar', path.join(tools, 'clafersg.jar')]);
@@ -328,8 +339,9 @@ for (const platform of ['linux', 'darwin']) {
 test('MiniSat comes from the selected solver installation, resolving jar symlinks', async () => {
   const tools = path.resolve('tools with spaces'), bundle = path.resolve('solver bundle');
   const jar = path.join(tools, 'clafersg.jar'), realJar = path.join(bundle, 'clafersg.jar');
-  const prover = path.join(bundle, 'lib', 'libminisatprover.so');
-  const files = new Set([jar, realJar, prover, path.join(tools, 'java'), path.join(tools, 'lib', 'libminisatprover.so')]);
+  const prover = path.join(bundle, 'lib', 'linux-x86_64', 'libminisatprover.so');
+  const files = new Set([jar, realJar, prover, path.join(tools, 'java'),
+    path.join(tools, 'lib', 'linux-x86_64', 'libminisatprover.so')]);
   const e = extension({}, files, 'linux', { realPaths: new Map([[jar, realJar]]) });
   await e.commands.get('clafer.instancesAlloy')();
   assert.deepEqual(e.terminals[0].options.shellArgs.slice(0, 4),

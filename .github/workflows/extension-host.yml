@@ -26,7 +26,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: gsdlab/chocosolver
-          ref: a4a883945bbdc4714d8f719bcf6ca41e6dd6154c # release-0-6-1 with merged Alloy support and pinned Maven plugins
+          ref: 38345944b30aa65dd9d62a25962a4ed4e784d436 # release-0-6-1 with the clafer-tools-java-<version> archives (gsdlab/chocosolver, branch java-release-asset)
           path: java-tools
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -53,17 +53,39 @@ jobs:
         run: |
           mvn -B -ntp -DskipTests package
           python release/package.py
+      # Install the release asset as a user does: this OS's archive, checked against its .sha256,
+      # unpacked into its single folder clafer-tools-<version>/.
+      - name: Install the Java release archive
+        run: |
+          python - <<'PY'
+          import hashlib, os, pathlib, re, shutil, tarfile, zipfile
+          release = pathlib.Path('java-tools/target/release')
+          suffix = '.zip' if os.name == 'nt' else '.tar.gz'
+          [archive] = [p for p in release.iterdir() if re.fullmatch(r'clafer-tools-java-[0-9][A-Za-z0-9.\-]*' + re.escape(suffix), p.name)]
+          expected, name = (release / (archive.name + '.sha256')).read_text().split()
+          with archive.open('rb') as source:
+              assert name == archive.name and hashlib.file_digest(source, 'sha256').hexdigest() == expected
+          installed = pathlib.Path('installed')
+          shutil.rmtree(installed, ignore_errors=True)
+          if suffix == '.zip':
+              with zipfile.ZipFile(archive) as package: package.extractall(installed)
+          else:
+              with tarfile.open(archive) as package: package.extractall(installed, filter='data')
+          [tools] = list(installed.iterdir())
+          version = archive.name[len('clafer-tools-java-'):-len(suffix)]
+          assert tools.name == 'clafer-tools-' + version, tools.name
+          with open(os.environ['GITHUB_ENV'], 'a') as env:
+              env.write(f'CLAFER_TOOLS={tools.resolve()}\n')
+          PY
       - run: npm ci
       - name: Existing extension checks with the actual language server
         env:
-          CLAFER_LS_JAR: ${{ github.workspace }}/java-tools/target/release/bundle/clafer-ls.jar
+          CLAFER_LS_JAR: ${{ env.CLAFER_TOOLS }}/clafer-ls.jar
         run: |
           node --test test/compile.mjs test/compiler.mjs test/server.mjs
           node test/grammar.mjs reference-models/test/positive
       - name: Real editor and Java compiler, with Haskell blocked
         id: smoke
-        env:
-          CLAFER_TOOLS: ${{ github.workspace }}/java-tools/target/release/bundle
         run: |
           if [ "$RUNNER_OS" = Linux ]; then
             xvfb-run -a npm run test:host

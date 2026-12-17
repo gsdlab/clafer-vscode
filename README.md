@@ -84,13 +84,14 @@ CI runs them on Linux, Windows and Apple Silicon; Intel macOS is manual-only.
 
 Compilation and **Compile and Validate** use `claferc` from Clafer Tools 0.6.1. Set `clafer.toolsPath` to the unpacked tools folder, or put it on `PATH`. The default outputs are Alloy, HTML and explicit Clafer; `clafersg` already loads the source `.cfr`, so generating a `.js` file is unnecessary.
 
-Existing `clafer.arguments` overrides are preserved. If yours contains `-m choco`, remove that pair to avoid the legacy JavaScript export path. For an older installation, explicitly select `"clafer.compiler": "clafer"`. **Instances (Alloy)** runs `clafersg --backend alloy --repl` and no longer needs `claferIG`. Existing `clafer.claferIGArguments` overrides are preserved. Compilation, validation and all instance commands prefer the `claferc` and `clafersg` launchers (`claferc.cmd` and `clafersg.cmd` on Windows) within each tools folder, preserving their Java options and native solver setup. They fall back to `claferc.jar` and `clafersg.jar` when that folder has no launcher. Earlier folders still take precedence over later ones. The jar fallback also uses an optimized MiniSat prover installed beside the jar on Linux or macOS.
+Existing `clafer.arguments` overrides are preserved. If yours contains `-m choco`, remove that pair to avoid the legacy JavaScript export path. For an older installation, explicitly select `"clafer.compiler": "clafer"`. **Instances (Alloy)** runs `clafersg --backend alloy --repl` and no longer needs `claferIG`. Existing `clafer.claferIGArguments` overrides are preserved. Compilation, validation and all instance commands prefer the `claferc` and `clafersg` launchers (`claferc.cmd` and `clafersg.cmd` on Windows) within each tools folder, preserving their Java options and native solver setup. They fall back to `claferc.jar` and `clafersg.jar` when that folder has no launcher. Earlier folders still take precedence over later ones. The jar fallback also uses an optimized MiniSat prover installed beside the jar in `lib/<os>-<arch>/`, as the launchers do (e.g., `lib/linux-x86_64/libminisatprover.so`, `lib/macos-arm64/libminisatprover.dylib`, `lib/windows-x86_64/minisatprover.dll`).
 
 ### Real editor smoke tests
 
 `npm run test:host` launches an isolated VS Code 1.151.0 desktop using the
 [official extension test runner](https://code.visualstudio.com/api/working-with-extensions/testing-extension).
-Set `CLAFER_TOOLS` to a Java release bundle containing `claferc.jar`,
+Set `CLAFER_TOOLS` to an unpacked Java release bundle (`clafer-tools-<version>/` of
+`clafer-tools-java-<version>.tar.gz` or `.zip`) containing `claferc.jar`,
 `clafer-ls.jar` and `alloy6.2.0.jar`, with Java 21 on `PATH`. Headless Linux
 also needs Xvfb (`xvfb-run -a npm run test:host`). Missing tools fail the run.
 
@@ -108,6 +109,8 @@ command checks and real Java Alloy sessions described above.
 
 CI runs on Linux, Windows and Apple Silicon. Its Java bundle is built from a
 pinned chocosolver `release-0-6-1` revision that includes the
-[release packaging](https://github.com/gsdlab/chocosolver/pull/127);
-update that revision when the release changes. The same smoke accepts
+[release packaging](https://github.com/gsdlab/chocosolver/pull/127):
+CI installs this OS's `clafer-tools-java-<version>` archive (the `.zip` on
+Windows), checked against its `.sha256`, and tests the unpacked
+`clafer-tools-<version>/`. Update that revision when the release changes. The same smoke accepts
 an external candidate bundle for combined release acceptance.
