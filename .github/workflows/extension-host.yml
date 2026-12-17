@@ -26,7 +26,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: gsdlab/chocosolver
-          ref: 38345944b30aa65dd9d62a25962a4ed4e784d436 # release-0-6-1 with the clafer-tools-java-<version> archives (gsdlab/chocosolver, branch java-release-asset)
+          ref: 75981b39ba88555f31ce96fe63f729702afb6651 # release-0-6-1 with the clafer-tools-java-<version> archives (gsdlab/chocosolver#144)
           path: java-tools
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
