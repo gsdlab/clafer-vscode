@@ -4,6 +4,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const vscode = require('vscode'); // Supplied by the real extension host; never mocked.
 const { setTimeout: delay } = require('node:timers/promises');
+const alloyTerminal = require('./alloy-terminal.cjs');
 
 function samePath(a, b) {
   const canonical = value => {
@@ -74,6 +75,7 @@ exports.run = async function () {
         .then(s => s.includes('pred show') && s, () => false), 'validated Alloy output');
       assert.ok(!alloy.includes('run show'), 'Validate must pass --validate rather than just compile');
       mark('Compile and Validate with the real bundled Alloy validator');
+      await alloyTerminal.verify(workspace, process.env.CLAFER_SMOKE_BUNDLE, mark);
     } else {
       const symbols = await until(async () => {
         const list = await vscode.commands.executeCommand('vscode.executeDocumentSymbolProvider', document.uri);
