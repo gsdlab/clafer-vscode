@@ -11,7 +11,9 @@ const version = '1.151.0';
 
 async function main() {
   assert.ok(process.env.CLAFER_TOOLS, 'Set CLAFER_TOOLS to a Java release bundle');
-  const work = fsSync.realpathSync.native(await fs.mkdtemp(path.join(os.tmpdir(), 'clafer editor smoke ')));
+  // macOS TMPDIR leaves too little room for VS Code's Unix-domain socket path.
+  const temporaryRoot = process.platform === 'darwin' ? '/tmp' : os.tmpdir();
+  const work = fsSync.realpathSync.native(await fs.mkdtemp(path.join(temporaryRoot, 'clafer host ')));
   const results = path.join(root, 'test-results', 'extension-host');
   await fs.rm(results, { recursive: true, force: true });
   await fs.mkdir(results, { recursive: true });
