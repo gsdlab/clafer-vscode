@@ -26,7 +26,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: gsdlab/chocosolver
-          ref: f1a3928d9a0abcfa6e23a6b1d9d3dc73e21393e9 # Java release packaging candidate (#127)
+          ref: 7080099cac2c0cf44bddae3596da22acb60b44ca # release-0-6-1 with Java release packaging (#127)
           path: java-tools
           persist-credentials: false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -48,7 +48,7 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.12'
-      - name: Build the Java candidate bundle
+      - name: Build the Java release bundle
         working-directory: java-tools
         run: |
           mvn -B -ntp -DskipTests package

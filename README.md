@@ -99,7 +99,8 @@ under `test-results/`; editor interaction uses the real VS Code API rather than
 mouse automation. Instance terminals and the legacy claferIG command are outside
 this smoke.
 
-CI runs on Linux, Windows and Apple Silicon. Its Java bundle is pinned to the
-[release-packaging candidate](https://github.com/gsdlab/chocosolver/pull/127);
-update that revision when the reviewed release changes. The same smoke accepts
+CI runs on Linux, Windows and Apple Silicon. Its Java bundle is built from a
+pinned chocosolver `release-0-6-1` revision that includes the
+[release packaging](https://github.com/gsdlab/chocosolver/pull/127);
+update that revision when the release changes. The same smoke accepts
 an external candidate bundle for combined release acceptance.
