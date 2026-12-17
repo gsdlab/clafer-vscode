@@ -64,8 +64,8 @@ function findTool(name) {
 
 /**
  * Finds a compiler or solver on PATH (with clafer.toolsPath first).
- * Prefer the solver launcher in each directory so it owns the JVM options;
- * use its jar only as a fallback. The compiler still prefers its jar.
+ * Prefer the compiler and solver launchers in each directory so they own the JVM
+ * options; use their jars only as a fallback.
  * Directory precedence is preserved, and Windows skips Unix shell scripts.
  * @param {string} name
  * @returns {{ file: string, isJar: boolean } | undefined}
@@ -76,7 +76,7 @@ function findInstallation(name) {
     ? (javaTool ? ['.exe', '.cmd', '.bat'] : ['.exe', '.cmd', '.bat', ''])
     : [''];
   for (const dir of (toolsEnv().PATH || '').split(path.delimiter).filter(Boolean)) {
-    if (name === 'clafersg') {
+    if (javaTool) {
       const launcher = path.join(dir, name + (process.platform === 'win32' ? '.cmd' : ''));
       if (fs.existsSync(launcher) && fs.statSync(launcher).isFile()) return { file: launcher, isJar: false };
     }
@@ -187,7 +187,8 @@ function compile(document, validate) {
   if (found.isJar) args.unshift('-jar', found.file);
   output.appendLine(`${clafer} ${args.join(' ')}`);
   if (validate) output.show(true); // the validation's results are in the output
-  const child = childProcess.spawn(clafer, args, { cwd: path.dirname(file), env: toolsEnv() });
+  const launch = launcherCommand(clafer, args);
+  const child = childProcess.spawn(launch.shellPath, launch.shellArgs, { cwd: path.dirname(file), env: launch.env });
   running.set(file, child);
   let text = '';
   child.stdout.on('data', (data) => (text += data));
@@ -218,13 +219,13 @@ async function activeModel() {
 }
 
 /**
- * Windows terminals need cmd.exe to run batch launchers. Pass the quoted command
+ * Windows needs cmd.exe to run batch launchers, in terminals and child processes. Pass the quoted command
  * through the environment so terminal argument quoting and percent expansion do
  * not change paths or options. Disable delayed expansion to preserve exclamation marks.
  * @param {string} shellPath
  * @param {string[]} shellArgs
  */
-function solverTerminal(shellPath, shellArgs) {
+function launcherCommand(shellPath, shellArgs) {
   const env = toolsEnv();
   if (process.platform === 'win32' && /\.(cmd|bat)$/i.test(shellPath)) {
     const quote = (value) => '"' + value.replace(/(\\*)"/g, '$1$1""').replace(/(\\+)$/g, '$1$1') + '"';
@@ -276,7 +277,7 @@ async function instances(generator, backend) {
   terminals.get(`${file} ${generator}`)?.dispose();
   const terminal = vscode.window.createTerminal({
     name: `${path.basename(file)} (${name})`,
-    ...solverTerminal(shellPath, shellArgs), cwd: path.dirname(file),
+    ...launcherCommand(shellPath, shellArgs), cwd: path.dirname(file),
   });
   terminals.set(`${file} ${generator}`, terminal);
   terminal.show();

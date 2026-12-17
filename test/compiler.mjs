@@ -150,6 +150,67 @@ test('Windows ignores an extensionless Unix claferc launcher when no jar or Wind
   assert.match(e.errors[0], /claferc was not found/);
 });
 
+for (const platform of ['linux', 'darwin', 'win32']) {
+  test(`compile and validate prefer the claferc launcher beside its jar on ${platform}`, async () => {
+    const launcher = platform === 'win32' ? 'claferc.cmd' : 'claferc';
+    // No Java is visible to the extension: the launcher owns JVM selection and options.
+    const e = extension({}, [launcher, 'claferc.jar'], platform);
+    await e.commands.get('clafer.validate')();
+    assert.deepEqual(e.errors, []);
+    const args = ['--validate', '--tooldir=' + e.tools, '-m', 'alloy', '-m', 'html', '--self-contained', '-m', 'clafer', 'model.cfr'];
+    const { file, args: spawnedArgs, options } = e.spawned[0];
+    if (platform === 'win32') {
+      assert.equal(file, 'cmd.exe');
+      assert.deepEqual(spawnedArgs, ['/d', '/v:off', '/c', '%CLAFER_LAUNCHER_COMMAND%']);
+      assert.equal(options.env.CLAFER_LAUNCHER_COMMAND, [path.join(e.tools, launcher), ...args].map(a => `"${a}"`).join(' '));
+    } else {
+      assert.equal(file, path.join(e.tools, launcher));
+      assert.deepEqual(spawnedArgs, args);
+    }
+  });
+}
+
+test('claferc jar is the fallback when its folder has no launcher', async () => {
+  const e = extension({}, ['claferc.jar', 'java'], 'linux');
+  await e.commands.get('clafer.compile')();
+  assert.equal(e.spawned[0].file, path.join(e.tools, 'java'));
+  assert.deepEqual(e.spawned[0].args.slice(0, 2), ['-jar', path.join(e.tools, 'claferc.jar')]);
+});
+
+test('Windows prefers claferc.cmd over claferc.jar and an extensionless Unix launcher', async () => {
+  const e = extension({}, ['claferc', 'claferc.cmd', 'claferc.jar', 'java.exe'], 'win32');
+  await e.commands.get('clafer.compile')();
+  assert.equal(e.spawned[0].file, 'cmd.exe');
+  assert.match(e.spawned[0].options.env.CLAFER_LAUNCHER_COMMAND, /^"[^"]*claferc\.cmd" /);
+});
+
+test('claferc launcher receives its setup and literal arguments through the child process', async (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'compiler & %CLAFER_TEST_LITERAL% '));
+  t.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+  const windows = process.platform === 'win32';
+  const launcher = path.join(directory, windows ? 'claferc.cmd' : 'claferc');
+  fs.writeFileSync(path.join(directory, 'capture.cjs'),
+    'console.log(JSON.stringify({setup: process.env.CLAFER_TEST_SETUP, args: process.argv.slice(2)}))');
+  fs.writeFileSync(launcher, windows
+    ? '@echo off\r\nset CLAFER_TEST_SETUP=from-launcher\r\n"%CLAFER_TEST_NODE%" "%~dp0capture.cjs" %*\r\nexit /b %errorlevel%\r\n'
+    : '#!/bin/sh\nexport CLAFER_TEST_SETUP=from-launcher\nexec "$CLAFER_TEST_NODE" "$(dirname "$0")/capture.cjs" "$@"\n');
+  fs.chmodSync(launcher, 0o755);
+  const args = ['-m', 'alloy', 'space & %CLAFER_TEST_LITERAL% ! ^', 'embedded" & quote', 'trailing\\'];
+  const model = path.join(directory, 'model & %CLAFER_TEST_LITERAL% ! ^.cfr');
+  const e = extension({ arguments: args }, new Set([launcher, path.join(directory, 'claferc.jar')]), process.platform,
+    { toolsPath: directory, pathEnv: process.env.PATH, modelPath: model,
+      env: { ComSpec: process.env.ComSpec, CLAFER_TEST_NODE: process.execPath, CLAFER_TEST_LITERAL: 'must-not-expand' } });
+  await e.commands.get('clafer.validate')();
+  assert.deepEqual(e.errors, []);
+  const { file, args: spawnedArgs, options } = e.spawned[0];
+  const result = spawnSync(file, spawnedArgs, { cwd: options.cwd, env: { ...process.env, ...options.env }, encoding: 'utf8', timeout: 10000 });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout), {
+    setup: 'from-launcher', args: ['--validate', '--tooldir=' + directory, ...args, path.basename(model)],
+  });
+});
+
 test('changing clafer.compiler restarts the language server from the newly selected compiler directory', async () => {
   const javaDir = path.resolve('java-tools');
   const legacyDir = path.resolve('legacy-tools');
