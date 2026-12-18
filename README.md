@@ -78,7 +78,12 @@ Set `CLAFER_TEST_SOLVER` to a compatible `clafersg.jar` beside its `clafersg` an
 through `JAVA_HOME` or `PATH` to also exercise static and temporal Alloy sessions
 through the registered instance command, using both the launcher and jar fallback.
 These checks stub the editor UI and run the resulting command with the real JVM.
-CI runs them on Linux, Windows and Apple Silicon; Intel macOS is manual-only.
+
+CI runs the tests that need no other project on Linux, Windows and Apple Silicon: without
+`CLAFER_LS_JAR` and `CLAFER_TEST_SOLVER`, the language server and Alloy session tests are
+skipped. Those, the grammar check over clafer's models and the real editor smoke tests below run
+in the integration CI of the `clafer-tools` repository, with the Java tools and clafer at the
+revisions its submodule pointers name.
 
 ### Java compiler default (0.6.1)
 
@@ -107,10 +112,6 @@ under `test-results/`; editor interaction uses the real VS Code API rather than
 mouse automation. Instance terminals are covered separately by the registered
 command checks and real Java Alloy sessions described above.
 
-CI runs on Linux, Windows and Apple Silicon. Its Java bundle is built from a
-pinned chocosolver `release-0-6-1` revision that includes the
-[release packaging](https://github.com/gsdlab/chocosolver/pull/127):
-CI installs this OS's `clafer-tools-java-<version>` archive (the `.zip` on
-Windows), checked against its `.sha256`, and tests the unpacked
-`clafer-tools-<version>/`. Update that revision when the release changes. The same smoke accepts
-an external candidate bundle for combined release acceptance.
+The integration CI of the `clafer-tools` repository runs them on Linux with the
+`clafer-tools-java-<version>` archive built from its chocosolver submodule, checked
+against its `.sha256` and unpacked as a user does.

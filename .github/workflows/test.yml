@@ -1,0 +1,42 @@
+# The extension's tests that need no other project: the parsing of the compiler's errors, the
+# outline and the instance commands. The language server and Alloy session tests, the grammar
+# check over clafer's models and the real extension host need the Java tools or clafer, so they
+# run in the integration CI of the clafer-tools repository, which tests the projects together
+# at the revisions its submodule pointers name.
+name: Tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Extension tests
+        run: |
+          npm ci
+          node --test test/compile.mjs test/compiler.mjs test/server.mjs
