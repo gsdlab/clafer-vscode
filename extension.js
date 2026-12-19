@@ -262,12 +262,12 @@ async function instances(generator, backend) {
   }
   if (found.isJar) {
     const javaArgs = ['--enable-native-access=ALL-UNNAMED'];
-    // Match the launchers' optimized MiniSat prover when the bundle includes it for this OS and CPU.
-    const library = proverLibrary();
-    if (library) {
-      const prover = path.join(path.dirname(fs.realpathSync(found.file)), 'lib', ...library);
-      if (fs.existsSync(prover) && fs.statSync(prover).isFile()) {
-        javaArgs.push(`-Dalloy.native.lib.minisatprover=${prover}`);
+    // Match the launchers' optimized MiniSat prover and MiniSat, each when the bundle includes it for
+    // this OS and CPU.
+    for (const [folder, library, solver] of solverLibraries()) {
+      const file = path.join(path.dirname(fs.realpathSync(found.file)), 'lib', folder, library);
+      if (fs.existsSync(file) && fs.statSync(file).isFile()) {
+        javaArgs.push(`-Dalloy.native.lib.${solver}=${file}`);
       }
     }
     shellArgs.unshift(...javaArgs, '-jar', found.file);
@@ -284,15 +284,18 @@ async function instances(generator, backend) {
 }
 
 /**
- * The optimized MiniSat prover in the bundle's lib/, as the clafersg launchers find it: the folder for
- * this OS and CPU and the library's name, or undefined on a platform without one.
- * @returns {[string, string] | undefined}
+ * The optimized MiniSat prover and MiniSat in the bundle's lib/, as the clafersg launchers find them:
+ * for each, the folder for this OS and CPU, the library's name and the solver's name in Alloy's system
+ * property alloy.native.lib.<solver>; none on a platform without them.
+ * @returns {[string, string, string][]}
  */
-function proverLibrary() {
+function solverLibraries() {
   const cpu = { x64: 'x86_64', arm64: process.platform === 'linux' ? 'aarch64' : 'arm64' }[process.arch];
-  const system = { linux: ['linux', 'libminisatprover.so'], darwin: ['macos', 'libminisatprover.dylib'],
-    win32: ['windows', 'minisatprover.dll'] }[process.platform];
-  return cpu && system ? [`${system[0]}-${cpu}`, system[1]] : undefined;
+  const system = { linux: ['linux', 'lib', '.so'], darwin: ['macos', 'lib', '.dylib'],
+    win32: ['windows', '', '.dll'] }[process.platform];
+  if (!cpu || !system) return [];
+  const [name, prefix, extension] = system;
+  return ['minisatprover', 'minisat'].map((solver) => [`${name}-${cpu}`, prefix + solver + extension, solver]);
 }
 
 /** Asks for a backend of clafersg, the setting's first, and runs clafersg with it. */
