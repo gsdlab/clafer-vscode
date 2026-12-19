@@ -293,17 +293,20 @@ const PROVERS = [
   ['darwin', 'arm64', 'macos-arm64', 'libminisatprover.dylib'], ['darwin', 'x64', 'macos-x86_64', 'libminisatprover.dylib'],
   ['win32', 'x64', 'windows-x86_64', 'minisatprover.dll'], ['win32', 'arm64', 'windows-arm64', 'minisatprover.dll'],
 ];
+// MiniSat, beside the prover: libminisatprover.so -> libminisat.so
+const minisat = (library) => library.replace('minisatprover', 'minisat');
 
 for (const [platform, arch, folder, library] of PROVERS) {
-  test(`instance commands preserve the bundled MiniSat prover on ${platform} ${arch}`, async () => {
+  test(`instance commands preserve the bundled MiniSat prover and MiniSat on ${platform} ${arch}`, async () => {
     const java = platform === 'win32' ? 'java.exe' : 'java';
     const tools = path.resolve('tools with spaces');
-    // Every platform's library is installed; only this one's is passed.
-    const files = new Set(['clafersg.jar', java, ...PROVERS.map(([, , f, l]) => path.join('lib', f, l))]
+    // Every platform's libraries are installed; only this one's are passed.
+    const files = new Set(['clafersg.jar', java, ...PROVERS.flatMap(([, , f, l]) => [path.join('lib', f, l), path.join('lib', f, minisat(l))])]
       .map((file) => path.join(tools, file)));
     const e = extension({ clafersgBackend: 'alloy' }, files, platform, { pick: 'alloy', arch });
     const javaArgs = ['--enable-native-access=ALL-UNNAMED',
       '-Dalloy.native.lib.minisatprover=' + path.join(e.tools, 'lib', folder, library),
+      '-Dalloy.native.lib.minisat=' + path.join(e.tools, 'lib', folder, minisat(library)),
       '-jar', path.join(e.tools, 'clafersg.jar')];
     for (const command of ['clafer.instancesAlloy', 'clafer.instancesChoco', 'clafer.instancesBackend']) {
       await e.commands.get(command)();
@@ -341,9 +344,10 @@ test('MiniSat comes from the selected solver installation, resolving jar symlink
   const jar = path.join(tools, 'clafersg.jar'), realJar = path.join(bundle, 'clafersg.jar');
   const prover = path.join(bundle, 'lib', 'linux-x86_64', 'libminisatprover.so');
   const files = new Set([jar, realJar, prover, path.join(tools, 'java'),
-    path.join(tools, 'lib', 'linux-x86_64', 'libminisatprover.so')]);
+    path.join(tools, 'lib', 'linux-x86_64', 'libminisatprover.so'), path.join(tools, 'lib', 'linux-x86_64', 'libminisat.so')]);
   const e = extension({}, files, 'linux', { realPaths: new Map([[jar, realJar]]) });
   await e.commands.get('clafer.instancesAlloy')();
+  // only the selected installation's libraries: its prover, and no MiniSat (the other folder's is not used)
   assert.deepEqual(e.terminals[0].options.shellArgs.slice(0, 4),
     ['--enable-native-access=ALL-UNNAMED', '-Dalloy.native.lib.minisatprover=' + prover, '-jar', jar]);
 });

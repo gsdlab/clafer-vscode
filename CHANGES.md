@@ -1,5 +1,6 @@
 # Release 0.6.1 unreleased
 
+* The jar fallback of the instance commands also passes the optimized MiniSat beside the prover, e.g., `lib/linux-x86_64/libminisat.so`, as the `clafersg` launchers now do, each library if it is there. Alloy solves next, check, fork and config with MiniSat, not the prover.
 * The jar fallback of the instance commands passes the optimized MiniSat prover for the current OS and CPU, `lib/<os>-<arch>/` beside `clafersg.jar` (also on Windows: `lib/windows-x86_64/minisatprover.dll`), as the `clafersg` launchers now do, instead of `lib/libminisatprover.so` on Linux and macOS. The extension-host CI installs the release archive `clafer-tools-java-<version>.tar.gz` (`.zip` on Windows), checked against its `.sha256`.
 * Exercise **Clafer: Instances (Alloy)** in the real VS Code extension host terminal across static and temporal models (using the `clafersg` launcher when present): verify Alloy is chosen even with `clafer.clafersgBackend` set to `z3`, workspace `clafer.claferIGArguments` (`--scope 2`) overrides user settings, `saveScopes`/`save`/`dot` write artifacts, rerunning replaces the previous terminal, and `q` exits cleanly. Block and check both Haskell `clafer` and `claferIG` executables in the host harness; neither may appear in the Java release bundle.
 
