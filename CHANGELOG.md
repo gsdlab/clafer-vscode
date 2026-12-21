@@ -1,6 +1,6 @@
 # Change Log
 
-## 0.6.1 - unreleased
+## 0.6.1 - Dec 22, 2026
 
 * For Clafer 0.6.1.
 * The backend of clafersg, including Z3 (new in Clafer 0.6.1): the new setting `clafer.clafersgBackend` (`auto`, the default, `choco`, `alloy` or `z3`) sets it for **Clafer: Instances (clafersg)**, formerly **Instances (Choco)**, and the new command **Clafer: Instances (clafersg, Choose Backend)** asks for it for one run. `auto` passes no `--backend`, as before. The terminal's name shows the backend.

@@ -1,4 +1,4 @@
-# Release 0.6.1 unreleased
+# Release 0.6.1, Dec 22, 2026
 
 * The jar fallback of the instance commands also passes the optimized MiniSat beside the prover, e.g., `lib/linux-x86_64/libminisat.so`, as the `clafersg` launchers now do, each library if it is there. Alloy solves next, check, fork and config with MiniSat, not the prover.
 * The jar fallback of the instance commands passes the optimized MiniSat prover for the current OS and CPU, `lib/<os>-<arch>/` beside `clafersg.jar` (also on Windows: `lib/windows-x86_64/minisatprover.dll`), as the `clafersg` launchers now do, instead of `lib/libminisatprover.so` on Linux and macOS. The extension-host CI installs the release archive `clafer-tools-java-<version>.tar.gz` (`.zip` on Windows), checked against its `.sha256`.
