@@ -7,8 +7,8 @@
 // "Compile error at model.cfr:3:5..." or "Parse failed at model.cfr:3:5...", followed by the
 // message; the file is the one in which the error is, a path relative to the current directory
 // or a URL. Before Clafer 0.5.4, "at line 3 column 5..." in the compiled file. An error without
-// a position prints "Error...".
-const ERROR = /^(?:Compile error|Parse failed) at (?:(.+):(\d+):(\d+)|line (\d+) column (\d+))\.\.\.$|^Error\.\.\.$/gm;
+// a position prints "Error...". Java semantic errors use "file:line:column: message".
+const ERROR = /^(?:Compile error|Parse failed) at (?:(.+):(\d+):(\d+)|line (\d+) column (\d+))\.\.\.$|^Error\.\.\.$|^(.+?):(\d+):(\d+):[ \t]+([^\n]*)$/gm;
 
 /**
  * The errors in clafer's output: the file (null for the compiled file), and lines and
@@ -22,7 +22,8 @@ function parseErrors(output) {
   return matches.map((match, i) => {
     const start = (match.index ?? 0) + match[0].length;
     const end = i + 1 < matches.length ? matches[i + 1].index : output.length;
-    const message = output.slice(start, end).trim();
+    const message = [match[9], output.slice(start, end).trim()].filter(Boolean).join('\n');
+    if (match[6]) return { file: match[6], line: Number(match[7]), column: Number(match[8]), message };
     if (match[1]) return { file: match[1], line: Number(match[2]), column: Number(match[3]), message };
     if (match[4]) return { file: null, line: Number(match[4]), column: Number(match[5]), message };
     return { file: null, line: 0, column: 0, message };
@@ -160,4 +161,22 @@ function characterIndent(text) {
   return visual;
 }
 
-module.exports = { parseErrors, characterOf, outline };
+/** The backends of clafersg's --backend (Clafer 0.6.1), with what each solves. */
+const BACKENDS = [
+  { backend: 'auto', description: 'Choco for a static model, Alloy for a temporal one; Z3 for real, double or a large integer range' },
+  { backend: 'choco', description: 'static models' },
+  { backend: 'alloy', description: 'static and temporal models' },
+  { backend: 'z3', description: 'static and temporal models, with real, double and unbounded integers' },
+];
+
+/**
+ * The arguments of clafersg for the instances of a model in its REPL. With 'auto', no --backend,
+ * which clafersg 0.6.0 does not have.
+ * @param {string} file
+ * @param {string} backend
+ */
+function clafersgArguments(file, backend) {
+  return [...(backend && backend !== 'auto' ? ['--backend', backend] : []), '--repl', '--prettify', '--file', file];
+}
+
+module.exports = { parseErrors, characterOf, outline, BACKENDS, clafersgArguments };

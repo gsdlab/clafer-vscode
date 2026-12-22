@@ -11,7 +11,7 @@ const vscode = require('vscode');
 const childProcess = require('child_process');
 const fs = require('fs');
 const path = require('path');
-const { parseErrors, characterOf, outline } = require('./clafer');
+const { parseErrors, characterOf, outline, BACKENDS, clafersgArguments } = require('./clafer');
 const { LanguageClient } = require('vscode-languageclient/node');
 
 /** @type {vscode.DiagnosticCollection} */
@@ -41,7 +41,7 @@ function configuredTools() {
   return tools ? tools.replace(/^~(?=$|[\\/])/, process.env.HOME || process.env.USERPROFILE || '~') : '';
 }
 
-/** The environment of the tools: the configured folder first on PATH, since clafersg runs clafer itself, for the models that its Java frontend does not take. */
+/** The environment of the tools, with the configured folder first on PATH. */
 function toolsEnv() {
   const tools = configuredTools();
   return tools ? { ...process.env, PATH: tools + path.delimiter + (process.env.PATH || '') } : { ...process.env };
@@ -62,9 +62,40 @@ function findTool(name) {
   return undefined;
 }
 
-/** The folder of the Clafer tools: the setting, or the folder of clafer on PATH. */
+/**
+ * Finds a compiler or solver on PATH (with clafer.toolsPath first).
+ * Prefer the compiler and solver launchers in each directory so they own the JVM
+ * options; use their jars only as a fallback.
+ * Directory precedence is preserved, and Windows skips Unix shell scripts.
+ * @param {string} name
+ * @returns {{ file: string, isJar: boolean } | undefined}
+ */
+function findInstallation(name) {
+  const javaTool = name === 'claferc' || name === 'clafersg';
+  const extensions = process.platform === 'win32'
+    ? (javaTool ? ['.exe', '.cmd', '.bat'] : ['.exe', '.cmd', '.bat', ''])
+    : [''];
+  for (const dir of (toolsEnv().PATH || '').split(path.delimiter).filter(Boolean)) {
+    if (javaTool) {
+      const launcher = path.join(dir, name + (process.platform === 'win32' ? '.cmd' : ''));
+      if (fs.existsSync(launcher) && fs.statSync(launcher).isFile()) return { file: launcher, isJar: false };
+    }
+    if (javaTool) {
+      const jar = path.join(dir, name + '.jar');
+      if (fs.existsSync(jar) && fs.statSync(jar).isFile()) return { file: jar, isJar: true };
+    }
+    for (const extension of extensions) {
+      const file = path.join(dir, name + extension);
+      if (fs.existsSync(file) && fs.statSync(file).isFile()) return { file, isJar: false };
+    }
+  }
+  return undefined;
+}
+
+/** The folder of the Clafer tools: the setting, or the selected compiler on PATH. */
 function toolsDir() {
-  const clafer = findTool('clafer');
+  const name = /** @type {string} */ (config().get('compiler', 'claferc'));
+  const clafer = findInstallation(name)?.file;
   return configuredTools() || (clafer ? path.dirname(fs.realpathSync(clafer)) : '');
 }
 
@@ -144,14 +175,20 @@ async function showErrors(document, errors) {
  */
 function compile(document, validate) {
   const file = document.uri.fsPath;
-  const clafer = findTool('clafer');
-  if (!clafer) return notFound('clafer');
+  const name = /** @type {string} */ (config().get('compiler', 'claferc'));
+  const found = findInstallation(name);
+  if (!found) return notFound(name);
+  const clafer = found.isJar ? findTool('java') : found.file;
+  if (!clafer) return notFound('java');
   running.get(file)?.kill();
   const args = [.../** @type {string[]} */ (config().get('arguments', [])), path.basename(file)];
   if (validate) args.unshift('--validate', `--tooldir=${toolsDir()}`);
+  // Launch the Java bundle directly, including on Windows where the Unix launcher cannot run.
+  if (found.isJar) args.unshift('-jar', found.file);
   output.appendLine(`${clafer} ${args.join(' ')}`);
   if (validate) output.show(true); // the validation's results are in the output
-  const child = childProcess.spawn(clafer, args, { cwd: path.dirname(file), env: toolsEnv() });
+  const launch = launcherCommand(clafer, args);
+  const child = childProcess.spawn(launch.shellPath, launch.shellArgs, { cwd: path.dirname(file), env: launch.env });
   running.set(file, child);
   let text = '';
   child.stdout.on('data', (data) => (text += data));
@@ -182,37 +219,99 @@ async function activeModel() {
 }
 
 /**
- * Runs an instance generator for the model in a terminal.
- * @param {'alloy' | 'choco'} backend
+ * Windows needs cmd.exe to run batch launchers, in terminals and child processes. Pass the quoted command
+ * through the environment so terminal argument quoting and percent expansion do
+ * not change paths or options. Disable delayed expansion to preserve exclamation marks.
+ * @param {string} shellPath
+ * @param {string[]} shellArgs
  */
-async function instances(backend) {
+function launcherCommand(shellPath, shellArgs) {
+  const env = toolsEnv();
+  if (process.platform === 'win32' && /\.(cmd|bat)$/i.test(shellPath)) {
+    const quote = (value) => '"' + value.replace(/(\\*)"/g, '$1$1""').replace(/(\\+)$/g, '$1$1') + '"';
+    env.CLAFER_LAUNCHER_COMMAND = [shellPath, ...shellArgs].map(quote).join(' ');
+    return { shellPath: process.env.ComSpec || 'cmd.exe',
+      shellArgs: ['/d', '/v:off', '/c', '%CLAFER_LAUNCHER_COMMAND%'], env };
+  }
+  return { shellPath, shellArgs, env };
+}
+
+/**
+ * Runs clafersg for the model in a terminal, with explicit Alloy or a selected backend
+ * (by default, the setting clafer.clafersgBackend).
+ * @param {'alloy' | 'clafersg'} generator
+ * @param {string} [backend]
+ */
+async function instances(generator, backend) {
   const document = await activeModel();
   if (!document) return;
   const file = document.uri.fsPath;
-  let shellPath, shellArgs;
-  if (backend === 'alloy') {
-    shellPath = findTool('claferIG');
-    if (!shellPath) return notFound('claferIG');
-    shellArgs = [.../** @type {string[]} */ (config().get('claferIGArguments', ['--diff', '--addtypes'])), path.basename(file)];
+  const found = findInstallation('clafersg');
+  if (!found) return notFound('clafersg');
+  const shellPath = found.isJar ? findTool('java') : found.file;
+  if (!shellPath) return notFound('java');
+  let shellArgs;
+  if (generator === 'alloy') {
+    backend = 'alloy';
+    // Keep the existing setting so saved Alloy options survive the Java migration.
+    shellArgs = [.../** @type {string[]} */ (config().get('claferIGArguments', ['--diff', '--addtypes'])),
+      '--backend', 'alloy', '--repl', '--file', path.basename(file)];
   } else {
-    // the launcher, which also passes the optimized MiniSat prover to Alloy for temporal models
-    shellPath = findTool('clafersg');
-    if (!shellPath) return notFound('clafersg');
-    shellArgs = ['--repl', '--prettify', '--file', path.basename(file)];
+    backend ??= /** @type {string} */ (config().get('clafersgBackend', 'auto'));
+    shellArgs = clafersgArguments(path.basename(file), backend);
   }
-  // a new run replaces the previous one, instead of leaving its terminal behind
-  terminals.get(`${file} ${backend}`)?.dispose();
+  if (found.isJar) {
+    const javaArgs = ['--enable-native-access=ALL-UNNAMED'];
+    // Match the launchers' optimized MiniSat prover and MiniSat, each when the bundle includes it for
+    // this OS and CPU.
+    for (const [folder, library, solver] of solverLibraries()) {
+      const file = path.join(path.dirname(fs.realpathSync(found.file)), 'lib', folder, library);
+      if (fs.existsSync(file) && fs.statSync(file).isFile()) {
+        javaArgs.push(`-Dalloy.native.lib.${solver}=${file}`);
+      }
+    }
+    shellArgs.unshift(...javaArgs, '-jar', found.file);
+  }
+  const name = `clafersg, ${backend}`;
+  // a new run replaces the previous one of that generator, instead of leaving its terminal behind
+  terminals.get(`${file} ${generator}`)?.dispose();
   const terminal = vscode.window.createTerminal({
-    name: `${path.basename(file)} (${backend === 'alloy' ? 'Alloy' : 'Choco'})`,
-    shellPath, shellArgs, cwd: path.dirname(file), env: toolsEnv(),
+    name: `${path.basename(file)} (${name})`,
+    ...launcherCommand(shellPath, shellArgs), cwd: path.dirname(file),
   });
-  terminals.set(`${file} ${backend}`, terminal);
+  terminals.set(`${file} ${generator}`, terminal);
   terminal.show();
 }
 
 /**
+ * The optimized MiniSat prover and MiniSat in the bundle's lib/, as the clafersg launchers find them:
+ * for each, the folder for this OS and CPU, the library's name and the solver's name in Alloy's system
+ * property alloy.native.lib.<solver>; none on a platform without them.
+ * @returns {[string, string, string][]}
+ */
+function solverLibraries() {
+  const cpu = { x64: 'x86_64', arm64: process.platform === 'linux' ? 'aarch64' : 'arm64' }[process.arch];
+  const system = { linux: ['linux', 'lib', '.so'], darwin: ['macos', 'lib', '.dylib'],
+    win32: ['windows', '', '.dll'] }[process.platform];
+  if (!cpu || !system) return [];
+  const [name, prefix, extension] = system;
+  return ['minisatprover', 'minisat'].map((solver) => [`${name}-${cpu}`, prefix + solver + extension, solver]);
+}
+
+/** Asks for a backend of clafersg, the setting's first, and runs clafersg with it. */
+async function instancesWithBackend() {
+  const current = /** @type {string} */ (config().get('clafersgBackend', 'auto'));
+  const items = BACKENDS.map(({ backend, description }) => ({
+    label: backend, description: backend === current ? `${description} (setting)` : description,
+  }));
+  items.sort((a, b) => Number(b.label === current) - Number(a.label === current));
+  const choice = await vscode.window.showQuickPick(items, { placeHolder: 'The backend of clafersg' });
+  if (choice) await instances('clafersg', choice.label);
+}
+
+/**
  * The jar of the language server: in the configured folder, next to clafer-ls on PATH, or in
- * the folder of clafer.
+ * the folder of the selected compiler.
  * @returns {string | undefined}
  */
 function serverJar() {
@@ -307,7 +406,7 @@ function activate(context) {
     { dispose: () => ownOutline?.dispose() },
     vscode.commands.registerCommand('clafer.restartServer', restartServer),
     vscode.workspace.onDidChangeConfiguration((event) => {
-      if (['clafer.languageServer', 'clafer.languageServerJavaArguments', 'clafer.toolsPath'].some((s) => event.affectsConfiguration(s))) restartServer();
+      if (['clafer.languageServer', 'clafer.languageServerJavaArguments', 'clafer.toolsPath', 'clafer.compiler'].some((s) => event.affectsConfiguration(s))) restartServer();
     }),
     // a compilation started by saving the model is replaced by this one
     vscode.commands.registerCommand('clafer.compile', async () => {
@@ -319,7 +418,9 @@ function activate(context) {
       if (document) compile(document, true);
     }),
     vscode.commands.registerCommand('clafer.instancesAlloy', () => instances('alloy')),
-    vscode.commands.registerCommand('clafer.instancesChoco', () => instances('choco')),
+    // the command's name is from before clafersg had backends other than Choco and Alloy
+    vscode.commands.registerCommand('clafer.instancesChoco', () => instances('clafersg')),
+    vscode.commands.registerCommand('clafer.instancesBackend', instancesWithBackend),
     vscode.workspace.onDidSaveTextDocument((document) => {
       if (document.languageId === 'clafer' && config().get('compileOnSave', true)) compile(document, false);
     }),

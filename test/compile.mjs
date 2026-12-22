@@ -46,6 +46,38 @@ test('no errors in a successful compilation', () => {
   assert.deepEqual(parseErrors('All clafers: 2 | Abstract: 0 | Concrete: 2 | Reference: 0\nConstraints: 0\n'), []);
 });
 
+test('native Java diagnostics retain inline messages and continuation lines', () => {
+  const output = 'library.cfr:2:11: No superclafer found: Missing\r\n'
+    + 'Candidate names: Base\r\n'
+    + 'model.cfr:5:3: Unknown name: other\r\n';
+  assert.deepEqual(parseErrors(output), [
+    { file: 'library.cfr', line: 2, column: 11, message: 'No superclafer found: Missing\nCandidate names: Base' },
+    { file: 'model.cfr', line: 5, column: 3, message: 'Unknown name: other' },
+  ]);
+});
+
+test('native diagnostics accept paths with spaces, Windows drive letters and URLs', () => {
+  for (const file of ['lib/design space.cfr', 'C:\\models with spaces\\library.cfr',
+    'https://example.org:8080/models/library.cfr']) {
+    assert.deepEqual(parseErrors(`${file}:12:5: Unknown name\n`),
+      [{ file, line: 12, column: 5, message: 'Unknown name' }]);
+  }
+});
+
+test('a source location in a native message does not replace its diagnostic location', () => {
+  assert.deepEqual(parseErrors('model.cfr:2:3: Conflicts with library.cfr:4:5: previous declaration\n'),
+    [{ file: 'model.cfr', line: 2, column: 3, message: 'Conflicts with library.cfr:4:5: previous declaration' }]);
+});
+
+test('native and legacy errors in the same output remain separate', () => {
+  assert.deepEqual(parseErrors('model.cfr:2:3: Unknown name\n'
+    + 'Parse failed at library.cfr:4:5...\nUnexpected token\nError...\nGeneral failure\n'), [
+    { file: 'model.cfr', line: 2, column: 3, message: 'Unknown name' },
+    { file: 'library.cfr', line: 4, column: 5, message: 'Unexpected token' },
+    { file: null, line: 0, column: 0, message: 'General failure' },
+  ]);
+});
+
 test('columns count a tab as the next multiple of 8, plus 1', () => {
   assert.equal(characterOf('  b ?', 3), 2);
   assert.equal(characterOf('\tb ->', 9), 1);       // b after a tab
@@ -109,4 +141,13 @@ test('the outline counts a tab as the indentation of the compiler', () => {
 
 test('a model that does not compile still has an outline', () => {
   assert.deepEqual(names(outline('a\n    [ b\nc\n')), ['a']);
+});
+
+test('clafersg runs its REPL with the chosen backend; auto passes none, as clafersg 0.6.0 has no --backend', () => {
+  const { clafersgArguments, BACKENDS } = createRequire(import.meta.url)('../clafer.js');
+  assert.deepEqual(clafersgArguments('model.cfr', 'auto'), ['--repl', '--prettify', '--file', 'model.cfr']);
+  assert.deepEqual(clafersgArguments('model.cfr', 'z3'), ['--backend', 'z3', '--repl', '--prettify', '--file', 'model.cfr']);
+  assert.deepEqual(BACKENDS.map((b) => b.backend), ['auto', 'choco', 'alloy', 'z3']);
+  const pkg = createRequire(import.meta.url)('../package.json');
+  assert.deepEqual(pkg.contributes.configuration.properties['clafer.clafersgBackend'].enum, BACKENDS.map((b) => b.backend));
 });

@@ -2,7 +2,7 @@
   "name": "clafer-syntax",
   "displayName": "Clafer",
   "description": "Clafer modeling language: syntax highlighting, snippets, a language server (errors as you type, outline, go to definition, references, hover, completion, rename), compilation, and instance generation",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "publisher": "gsdlab",
   "license": "MIT",
   "icon": "images/icon.png",
@@ -15,9 +15,11 @@
     "onLanguage:clafer"
   ],
   "scripts": {
-    "test": "node --test test/compile.mjs test/server.mjs && node test/grammar.mjs"
+    "test": "node --test test/compile.mjs test/compiler.mjs test/server.mjs && node test/grammar.mjs",
+    "test:host": "node test/host/run.cjs"
   },
   "devDependencies": {
+    "@vscode/test-electron": "3.1.0",
     "vscode-oniguruma": "^2.0.1",
     "vscode-textmate": "^9.3.2"
   },
@@ -91,7 +93,12 @@
       },
       {
         "command": "clafer.instancesChoco",
-        "title": "Instances (Choco)",
+        "title": "Instances (clafersg)",
+        "category": "Clafer"
+      },
+      {
+        "command": "clafer.instancesBackend",
+        "title": "Instances (clafersg, Choose Backend)",
         "category": "Clafer"
       },
       {
@@ -119,6 +126,10 @@
           "when": "editorLangId == clafer"
         },
         {
+          "command": "clafer.instancesBackend",
+          "when": "editorLangId == clafer"
+        },
+        {
           "command": "clafer.restartServer",
           "when": "editorLangId == clafer"
         }
@@ -130,7 +141,7 @@
         "clafer.toolsPath": {
           "type": "string",
           "default": "",
-          "markdownDescription": "The folder of the Clafer tools (`clafer`, `claferIG`, `clafersg`, `clafer-ls.jar`, `alloy6.2.0.jar`), e.g., an unpacked binary distribution. Empty: use the tools on `PATH`."
+          "markdownDescription": "The folder of the Clafer tools (`claferc`, `clafersg`, `clafer-ls.jar`, `alloy6.2.0.jar`), e.g., an unpacked binary distribution. Empty: use the tools on `PATH`."
         },
         "clafer.languageServer": {
           "type": "boolean",
@@ -154,14 +165,12 @@
             "-m",
             "alloy",
             "-m",
-            "choco",
-            "-m",
             "html",
             "--self-contained",
             "-m",
             "clafer"
           ],
-          "markdownDescription": "The arguments of `clafer` for compilation; the model is added at the end. **Compile and Validate** also passes `--validate` and `--tooldir`."
+          "markdownDescription": "The arguments of the selected compiler; the model is added at the end. **Compile and Validate** also passes `--validate` and `--tooldir`. The default outputs are Alloy, HTML and explicit Clafer. Instance generation reads `.cfr` directly, so it does not need generated JavaScript."
         },
         "clafer.claferIGArguments": {
           "type": "array",
@@ -172,12 +181,38 @@
             "--diff",
             "--addtypes"
           ],
-          "markdownDescription": "The arguments of `claferIG` for **Clafer: Instances (Alloy)**; the model is added at the end. By default, `--diff` shows each next instance, or state of a trace, as its changes, and `--addtypes` shows the types of the clafers, e.g., `A : P`."
+          "markdownDescription": "Additional clafersg arguments for **Clafer: Instances (Alloy)**. The setting name is retained for compatibility; Java Alloy, REPL mode and the source file are selected automatically. By default, `--diff` shows each next instance, or state of a trace, as its changes, and `--addtypes` shows the types of the clafers, e.g., `A : P`."
+        },
+        "clafer.clafersgBackend": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "choco",
+            "alloy",
+            "z3"
+          ],
+          "default": "auto",
+          "markdownEnumDescriptions": [
+            "Choco for a static model, Alloy for a temporal one; Z3 for a static model with `real` or `double`, or an integer range that Choco cannot represent.",
+            "Choco: static models.",
+            "Alloy: static and temporal models.",
+            "Z3: static and temporal models, with `real`, `double` and unbounded integers."
+          ],
+          "markdownDescription": "The backend of `clafersg` (`--backend`) for **Clafer: Instances (clafersg)**. `auto` passes no `--backend`, so it also works with Clafer Tools 0.6.0; the others need Clafer Tools 0.6.1. **Clafer: Instances (clafersg, Choose Backend)** asks for the backend of one run."
         },
         "clafer.compileOnSave": {
           "type": "boolean",
           "default": true,
           "description": "Compile a Clafer model when it is saved. Without the language server, also show the compiler's errors."
+        },
+        "clafer.compiler": {
+          "type": "string",
+          "enum": [
+            "claferc",
+            "clafer"
+          ],
+          "default": "claferc",
+          "markdownDescription": "The compiler for compilation and validation. `claferc` uses Java (Clafer Tools 0.6.1); select `clafer` to use an older Haskell installation explicitly."
         }
       }
     }
