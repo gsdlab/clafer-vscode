@@ -32,7 +32,7 @@ It runs when `clafer-ls.jar` is in the folder set by `clafer.toolsPath`, next to
 ## Compilation and instance generation
 
 Compilation uses the Java `claferc` compiler from [Clafer Tools](https://wiselab.uwaterloo.ca/clafer-tools-binary-distributions) 0.6.1 (Java 21 or later),
-either on `PATH` or in the folder set by `clafer.toolsPath`. Compilation, validation, the language server and both instance commands use the Java bundle. **Clafer: Instances (Alloy)** requires an updated Clafer Tools 0.6.1 bundle with static Alloy and solver compiler-option support ([#135](https://github.com/gsdlab/chocosolver/pull/135), [#136](https://github.com/gsdlab/chocosolver/pull/136) and [#138](https://github.com/gsdlab/chocosolver/pull/138)). Earlier 0.6.1 bundles cannot run static Alloy models or all saved compiler options. Select `clafer.compiler: "clafer"` to compile with an older Haskell installation.
+either on `PATH` or in the folder set by `clafer.toolsPath`. Compilation, validation, the language server and both instance commands use the Java bundle. **Clafer: Instances (Alloy)** requires Clafer Tools 0.6.1 or later: 0.6.0 cannot run static Alloy models or all saved compiler options. Select `clafer.compiler: "clafer"` to compile with an older Haskell installation.
 
 * Saving a Clafer model compiles it (setting `clafer.compileOnSave`), and so does **Clafer: Compile** in the Command Palette.
   The compiler's output is in the Output panel **Clafer**. Without the language server, the compiler's errors are shown in the model and in the Problems panel;
