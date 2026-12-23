@@ -2,7 +2,7 @@
   "name": "clafer-syntax",
   "displayName": "Clafer",
   "description": "Clafer modeling language: syntax highlighting, snippets, a language server (errors as you type, outline, go to definition, references, hover, completion, rename), compilation, and instance generation",
-  "version": "0.6.1",
+  "version": "0.6.2",
   "publisher": "gsdlab",
   "license": "MIT",
   "icon": "images/icon.png",

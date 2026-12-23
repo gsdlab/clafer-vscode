@@ -1,5 +1,9 @@
 # Change Log
 
+## 0.6.2 - Unreleased
+
+* For Clafer 0.6.2.
+
 ## 0.6.1 - Dec 22, 2026
 
 * For Clafer 0.6.1.
