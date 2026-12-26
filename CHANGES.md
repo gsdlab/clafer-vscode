@@ -1,3 +1,7 @@
+# Unreleased
+
+* Document the stable containment-path names provided by clafersg 0.6.2 in instance terminals. The extension displays the solver's names directly; declaration navigation and scope commands still use model declaration names ([chocosolver#152](https://github.com/gsdlab/chocosolver/issues/152)).
+
 # Release 0.6.1, Dec 22, 2026
 
 * The jar fallback of the instance commands also passes the optimized MiniSat beside the prover, e.g., `lib/linux-x86_64/libminisat.so`, as the `clafersg` launchers now do, each library if it is there. Alloy solves next, check, fork and config with MiniSat, not the prover.
