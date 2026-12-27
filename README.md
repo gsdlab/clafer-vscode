@@ -115,3 +115,10 @@ command checks and real Java Alloy sessions described above.
 The integration CI of the `clafer-tools` repository runs them on Linux with the
 `clafer-tools-java-<version>` archive built from its chocosolver submodule, checked
 against its `.sha256` and unpacked as a user does.
+
+With clafersg 0.6.2, instance trees keep short local labels, while references and
+diffs identify objects with containment-path names such as `Rack__cost`.
+Repeated anonymous siblings retain numbered labels within a solution or temporal
+trace; independent solver runs do not establish shared identities for them.
+The extension renders these names directly in the terminal. Model navigation and
+scope commands continue to refer to declarations, not instance labels.
