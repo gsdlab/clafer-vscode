@@ -87,6 +87,41 @@ for (const target of targets.length ? targets : [path.join(root, '../clafer/test
   }
 }
 
+// Contextual relational call highlighting: highlighted only when immediately followed by '('.
+{
+  const sample = [
+    'abstract Node',
+    '  edge -> Node *',
+    '  [ this in this.inverse(edge) ]',
+    '  [ no (this ** this.closure(edge)) ]',
+    '  [ this in this.rclosure(edge) ]',
+    'inverse -> integer',
+    'closure',
+    'rclosure',
+    '[ inverse (edge) ]',
+  ].join('\n');
+  const { lines } = tokenize(clafer, sample);
+  const scopesAt = (lineIndex, word) => {
+    const { line, tokens } = lines[lineIndex];
+    const index = line.indexOf(word);
+    if (index < 0) throw new Error(`no '${word}' on line ${lineIndex + 1}`);
+    return tokens.find((t) => t.startIndex <= index && index < t.endIndex).scopes;
+  };
+  const check = (lineIndex, word, shouldBeFn) => {
+    const isFn = scopesAt(lineIndex, word).includes('support.function.clafer');
+    if (isFn !== shouldBeFn) {
+      failures.push(`relational sample line ${lineIndex + 1}: '${word}' should ${shouldBeFn ? '' : 'not '}have scope support.function.clafer`);
+    }
+  };
+  check(2, 'inverse', true);
+  check(3, 'closure', true);
+  check(4, 'rclosure', true);
+  check(5, 'inverse', false);
+  check(6, 'closure', false);
+  check(7, 'rclosure', false);
+  check(8, 'inverse', false);
+}
+
 // Clafer code blocks in Markdown: the Clafer grammar applies inside, and the block closes.
 // vscode-textmate throws for a grammar it cannot load, so the Markdown grammar is only loaded
 // from an installation

@@ -173,6 +173,10 @@
         {
           "name": "support.function.clafer",
           "match": "(?<![\\w'])(sum|product|min|max)(?![\\w'])"
+        },
+        {
+          "name": "support.function.clafer",
+          "match": "(?<![\\w'])(inverse|closure|rclosure)(?=\\()"
         }
       ]
     },
