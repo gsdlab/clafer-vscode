@@ -18,7 +18,7 @@ Compiler directives (`//# OPTIONS …`, `//# FRAGMENT`, `//# GRAPH`, `//# STATS`
 
 ## The language server
 
-The Clafer language server, `clafer-ls.jar` of the [Clafer tools](https://wiselab.uwaterloo.ca/clafer-tools-binary-distributions) 0.6.2 (Java 21 or later), checks the open models as they are edited, with the Java frontend of chocosolver, and gives:
+The Clafer language server, `clafer-ls.jar` of the [Clafer tools](https://wiselab.uwaterloo.ca/clafer-tools-binary-distributions) 0.7.0 (Java 21 or later), checks the open models as they are edited, with the Java frontend of chocosolver, and gives:
 
 * the errors, in the model and in the Problems panel; an error in a file that the model imports is shown in that file, and at the start of the model with the file and the position in it,
 * the outline,
@@ -31,7 +31,7 @@ It runs when `clafer-ls.jar` is in the folder set by `clafer.toolsPath`, next to
 
 ## Compilation and instance generation
 
-Compilation uses the Java `claferc` compiler from [Clafer Tools](https://wiselab.uwaterloo.ca/clafer-tools-binary-distributions) 0.6.2 (Java 21 or later),
+Compilation uses the Java `claferc` compiler from [Clafer Tools](https://wiselab.uwaterloo.ca/clafer-tools-binary-distributions) 0.7.0 (Java 21 or later),
 either on `PATH` or in the folder set by `clafer.toolsPath`. Compilation, validation, the language server and both instance commands use the Java bundle. **Clafer: Instances (Alloy)** requires Clafer Tools 0.6.1 or later: 0.6.0 cannot run static Alloy models or all saved compiler options. Select `clafer.compiler: "clafer"` to compile with an older Haskell installation.
 
 * Saving a Clafer model compiles it (setting `clafer.compileOnSave`), and so does **Clafer: Compile** in the Command Palette.
@@ -59,7 +59,7 @@ Either build and install a `.vsix` package:
 
 ```bash
 npx @vscode/vsce package
-code --install-extension clafer-syntax-0.6.2.vsix
+code --install-extension clafer-syntax-0.7.0.vsix
 ```
 
 or copy this folder, with its `node_modules` after `npm install --omit=dev`, into `~/.vscode/extensions/` and restart VS Code.
@@ -116,7 +116,7 @@ The integration CI of the `clafer-tools` repository runs them on Linux with the
 `clafer-tools-java-<version>` archive built from its chocosolver submodule, checked
 against its `.sha256` and unpacked as a user does.
 
-With clafersg 0.6.2, instance trees keep short local labels, while references and
+With clafersg 0.7.0, instance trees keep short local labels, while references and
 diffs identify objects with containment-path names such as `Rack__cost`.
 Repeated anonymous siblings retain numbered labels within a solution or temporal
 trace; independent solver runs do not establish shared identities for them.
