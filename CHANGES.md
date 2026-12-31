@@ -1,4 +1,4 @@
-# Unreleased
+# Release 0.6.2, Dec 31, 2026
 
 * Document the stable containment-path names provided by clafersg 0.6.2 in instance terminals. The extension displays the solver's names directly; declaration navigation and scope commands still use model declaration names ([chocosolver#152](https://github.com/gsdlab/chocosolver/issues/152)).
 

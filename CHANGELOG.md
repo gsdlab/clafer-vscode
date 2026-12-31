@@ -1,6 +1,6 @@
 # Change Log
 
-## 0.6.2 - Unreleased
+## 0.6.2 - Dec 31, 2026
 
 * For Clafer 0.6.2.
 * Highlighting of the contextual relational operators `inverse(r)`, `closure(r)`, and `rclosure(r)` when immediately followed by `(` (Clafer 0.6.2).
