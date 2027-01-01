@@ -1,5 +1,7 @@
 # Unreleased
 
+* The solver is called by its project name, [Choco-solver](https://choco-solver.org/), instead of "Choco", in the settings, snippets and README.
+
 * `npm test` finds the language server of a neighbouring `clafer-java` checkout, the new name of `chocosolver`; the old folder name still works.
 
 * README: remove an outdated grammar version, and name the repository clafer-java.

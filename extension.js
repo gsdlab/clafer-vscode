@@ -418,7 +418,7 @@ function activate(context) {
       if (document) compile(document, true);
     }),
     vscode.commands.registerCommand('clafer.instancesAlloy', () => instances('alloy')),
-    // the command's name is from before clafersg had backends other than Choco and Alloy
+    // the command's name is from before clafersg had backends other than Choco-solver and Alloy
     vscode.commands.registerCommand('clafer.instancesChoco', () => instances('clafersg')),
     vscode.commands.registerCommand('clafer.instancesBackend', instancesWithBackend),
     vscode.workspace.onDidSaveTextDocument((document) => {

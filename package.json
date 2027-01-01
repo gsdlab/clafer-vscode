@@ -193,8 +193,8 @@
           ],
           "default": "auto",
           "markdownEnumDescriptions": [
-            "Choco for a static model, Alloy for a temporal one; Z3 for a static model with `real` or `double`, or an integer range that Choco cannot represent.",
-            "Choco: static models.",
+            "Choco-solver for a static model, Alloy for a temporal one; Z3 for a static model with `real` or `double`, or an integer range that Choco-solver cannot represent.",
+            "Choco-solver: static models.",
             "Alloy: static and temporal models.",
             "Z3: static and temporal models, with `real`, `double` and unbounded integers."
           ],

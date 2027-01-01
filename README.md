@@ -39,7 +39,7 @@ either on `PATH` or in the folder set by `clafer.toolsPath`. Compilation, valida
   an error in a file that the model imports (`--import`, Clafer 0.5.4) is shown in that file, and at the start of the model with the file and the position in it.
 * **Clafer: Compile and Validate** also validates the generated Alloy and explicit Clafer outputs.
 * **Clafer: Instances (Alloy)** and **Clafer: Instances (clafersg)** run `clafersg` with explicit Alloy or the configured backend on the model in a terminal. A new run replaces the terminal of the previous run of that generator on that model.
-  clafersg uses the backend of the setting `clafer.clafersgBackend`: by default `auto`, which solves a static model with Choco and a temporal model with Alloy, and, since Clafer 0.6.1, a static model with `real` or `double` with Z3.
+  clafersg uses the backend of the setting `clafer.clafersgBackend`: by default `auto`, which solves a static model with Choco-solver and a temporal model with Alloy, and, since Clafer 0.6.1, a static model with `real` or `double` with Z3.
   **Clafer: Instances (clafersg, Choose Backend)** asks for the backend of one run: `auto`, `choco`, `alloy` or `z3` (Clafer 0.6.1; static and temporal models, with `real`, `double` and unbounded integers).
 
 Settings:
