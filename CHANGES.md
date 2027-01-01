@@ -1,3 +1,7 @@
+# Unreleased
+
+* `npm test` finds the language server of a neighbouring `clafer-java` checkout, the new name of `chocosolver`; the old folder name still works.
+
 # Release 0.7.0, Dec 31, 2026
 
 * Document the stable containment-path names provided by clafersg 0.7.0 in instance terminals. The extension displays the solver's names directly; declaration navigation and scope commands still use model declaration names ([chocosolver#152](https://github.com/gsdlab/chocosolver/issues/152)).

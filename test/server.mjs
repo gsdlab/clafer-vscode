@@ -18,7 +18,8 @@ const require = createRequire(import.meta.url);
 const rpc = require('vscode-jsonrpc/node'); // the client's own JSON-RPC library (the client itself needs VS Code)
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const target = path.resolve(here, '../../chocosolver/lsp/target');
+// clafer-java's folder beside this one; it was named chocosolver before the repository was renamed
+const target = ['clafer-java', 'chocosolver'].map((d) => path.resolve(here, '../..', d, 'lsp/target')).find((d) => existsSync(d)) ?? '';
 const jar = process.env.CLAFER_LS_JAR
   ?? (existsSync(target) ? readdirSync(target).filter((f) => /^clafer-language-server-.*-jar-with-dependencies\.jar$/.test(f))
     .map((f) => path.join(target, f))[0] : undefined);

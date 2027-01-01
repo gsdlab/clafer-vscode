@@ -66,7 +66,7 @@ or copy this folder, with its `node_modules` after `npm install --omit=dev`, int
 
 ## Testing
 
-`npm test` checks the parsing of the compiler's errors and the outline (`test/compile.mjs`), starts the language server as the extension does and checks its errors and outline (`test/server.mjs`; the jar is `$CLAFER_LS_JAR` or the one built in `../chocosolver/lsp/target`, and the test is skipped without it or `java`), then tokenizes every `.cfr` file under the given directories (by default `../clafer/test/positive`) the way VS Code does and fails if a file ends inside an unclosed comment, string or embedded block, or contains an invalid token:
+`npm test` checks the parsing of the compiler's errors and the outline (`test/compile.mjs`), starts the language server as the extension does and checks its errors and outline (`test/server.mjs`; the jar is `$CLAFER_LS_JAR` or the one built in `../clafer-java/lsp/target`, and the test is skipped without it or `java`), then tokenizes every `.cfr` file under the given directories (by default `../clafer/test/positive`) the way VS Code does and fails if a file ends inside an unclosed comment, string or embedded block, or contains an invalid token:
 
 ```bash
 npm install
