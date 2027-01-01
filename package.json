@@ -212,7 +212,7 @@
             "clafer"
           ],
           "default": "claferc",
-          "markdownDescription": "The compiler for compilation and validation. `claferc` uses Java (Clafer Tools 0.6.1); select `clafer` to use an older Haskell installation explicitly."
+          "markdownDescription": "The compiler for compilation and validation. `claferc` uses Java (Clafer Tools 0.6.1 or later); select `clafer` to use an older Haskell installation explicitly."
         }
       }
     }
