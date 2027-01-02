@@ -163,7 +163,7 @@ function characterIndent(text) {
 
 /** The backends of clafersg's --backend (Clafer 0.6.1), with what each solves. */
 const BACKENDS = [
-  { backend: 'auto', description: 'Choco for a static model, Alloy for a temporal one; Z3 for real, double or a large integer range' },
+  { backend: 'auto', description: 'Choco-solver for a static model, Alloy for a temporal one; Z3 for real, double or a large integer range' },
   { backend: 'choco', description: 'static models' },
   { backend: 'alloy', description: 'static and temporal models' },
   { backend: 'z3', description: 'static and temporal models, with real, double and unbounded integers' },

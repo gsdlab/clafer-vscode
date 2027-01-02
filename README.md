@@ -12,13 +12,13 @@ compilation, and the instance generators. Also provides:
 * highlighting of Clafer in Markdown code blocks (` ```clafer ` and ` ```{.clafer …} `, as in ClaferWiki pages),
 * an icon for `.cfr` files (shown when your file icon theme has none for Clafer).
 
-The highlighting follows the Clafer 0.5.3 grammar (`clafer.cf`), including temporal operators, `finalref`/`finaltarget`, and embedded `[alloy| … |]` and `[choco| … |]` blocks (choco blocks are highlighted as JavaScript).
+The highlighting follows the Clafer grammar (`clafer.cf`), including temporal operators, `finalref`/`finaltarget`, and embedded `[alloy| … |]` and `[choco| … |]` blocks (choco blocks are highlighted as JavaScript).
 
 Compiler directives (`//# OPTIONS …`, `//# FRAGMENT`, `//# GRAPH`, `//# STATS`, `//# SUMMARY`) are highlighted only where the compiler recognizes them: `OPTIONS` on the first line of the file, the others alone on a line with no extra whitespace. A directive that is shown as an ordinary comment will be ignored by the compiler. It was originally ported from [Clafer Tools for Sublime Text](https://github.com/gsdlab/ClaferToolsST).
 
 ## The language server
 
-The Clafer language server, `clafer-ls.jar` of the [Clafer tools](https://wiselab.uwaterloo.ca/clafer-tools-binary-distributions) 0.7.0 (Java 21 or later), checks the open models as they are edited, with the Java frontend of chocosolver, and gives:
+The Clafer language server, `clafer-ls.jar` of the [Clafer tools](https://wiselab.uwaterloo.ca/clafer-tools-binary-distributions) 0.7.1 (Java 21 or later), checks the open models as they are edited, with the Java frontend of [clafer-java](https://github.com/gsdlab/clafer-java), and gives:
 
 * the errors, in the model and in the Problems panel; an error in a file that the model imports is shown in that file, and at the start of the model with the file and the position in it,
 * the outline,
@@ -31,7 +31,7 @@ It runs when `clafer-ls.jar` is in the folder set by `clafer.toolsPath`, next to
 
 ## Compilation and instance generation
 
-Compilation uses the Java `claferc` compiler from [Clafer Tools](https://wiselab.uwaterloo.ca/clafer-tools-binary-distributions) 0.7.0 (Java 21 or later),
+Compilation uses the Java `claferc` compiler from [Clafer Tools](https://wiselab.uwaterloo.ca/clafer-tools-binary-distributions) 0.7.1 (Java 21 or later),
 either on `PATH` or in the folder set by `clafer.toolsPath`. Compilation, validation, the language server and both instance commands use the Java bundle. **Clafer: Instances (Alloy)** requires Clafer Tools 0.6.1 or later: 0.6.0 cannot run static Alloy models or all saved compiler options. Select `clafer.compiler: "clafer"` to compile with an older Haskell installation.
 
 * Saving a Clafer model compiles it (setting `clafer.compileOnSave`), and so does **Clafer: Compile** in the Command Palette.
@@ -39,7 +39,7 @@ either on `PATH` or in the folder set by `clafer.toolsPath`. Compilation, valida
   an error in a file that the model imports (`--import`, Clafer 0.5.4) is shown in that file, and at the start of the model with the file and the position in it.
 * **Clafer: Compile and Validate** also validates the generated Alloy and explicit Clafer outputs.
 * **Clafer: Instances (Alloy)** and **Clafer: Instances (clafersg)** run `clafersg` with explicit Alloy or the configured backend on the model in a terminal. A new run replaces the terminal of the previous run of that generator on that model.
-  clafersg uses the backend of the setting `clafer.clafersgBackend`: by default `auto`, which solves a static model with Choco and a temporal model with Alloy, and, since Clafer 0.6.1, a static model with `real` or `double` with Z3.
+  clafersg uses the backend of the setting `clafer.clafersgBackend`: by default `auto`, which solves a static model with Choco-solver and a temporal model with Alloy, and, since Clafer 0.6.1, a static model with `real` or `double` with Z3.
   **Clafer: Instances (clafersg, Choose Backend)** asks for the backend of one run: `auto`, `choco`, `alloy` or `z3` (Clafer 0.6.1; static and temporal models, with `real`, `double` and unbounded integers).
 
 Settings:
@@ -59,7 +59,7 @@ Either build and install a `.vsix` package:
 
 ```bash
 npx @vscode/vsce package
-code --install-extension clafer-syntax-0.7.0.vsix
+code --install-extension clafer-syntax-0.7.1.vsix
 ```
 
 or copy this folder, with its `node_modules` after `npm install --omit=dev`, into `~/.vscode/extensions/` and restart VS Code.
@@ -85,9 +85,9 @@ skipped. Those, the grammar check over clafer's models and the real editor smoke
 in the integration CI of the `clafer-tools` repository, with the Java tools and clafer at the
 revisions its submodule pointers name.
 
-### Java compiler default (0.6.1)
+### Java compiler default (since 0.6.1)
 
-Compilation and **Compile and Validate** use `claferc` from Clafer Tools 0.6.1. Set `clafer.toolsPath` to the unpacked tools folder, or put it on `PATH`. The default outputs are Alloy, HTML and explicit Clafer; `clafersg` already loads the source `.cfr`, so generating a `.js` file is unnecessary.
+Compilation and **Compile and Validate** use `claferc` from Clafer Tools 0.6.1 or later. Set `clafer.toolsPath` to the unpacked tools folder, or put it on `PATH`. The default outputs are Alloy, HTML and explicit Clafer; `clafersg` already loads the source `.cfr`, so generating a `.js` file is unnecessary.
 
 Existing `clafer.arguments` overrides are preserved. If yours contains `-m choco`, remove that pair to avoid the legacy JavaScript export path. For an older installation, explicitly select `"clafer.compiler": "clafer"`. **Instances (Alloy)** runs `clafersg --backend alloy --repl` and no longer needs `claferIG`. Existing `clafer.claferIGArguments` overrides are preserved. Compilation, validation and all instance commands prefer the `claferc` and `clafersg` launchers (`claferc.cmd` and `clafersg.cmd` on Windows) within each tools folder, preserving their Java options and native solver setup. They fall back to `claferc.jar` and `clafersg.jar` when that folder has no launcher. Earlier folders still take precedence over later ones. The jar fallback also uses the optimized MiniSat prover and MiniSat installed beside the jar in `lib/<os>-<arch>/`, as the launchers do (e.g., `lib/linux-x86_64/libminisatprover.so` and `libminisat.so`, `lib/macos-arm64/libminisatprover.dylib` and `libminisat.dylib`, `lib/windows-x86_64/minisatprover.dll` and `minisat.dll`).
 
@@ -113,7 +113,7 @@ mouse automation. Instance terminals are covered separately by the registered
 command checks and real Java Alloy sessions described above.
 
 The integration CI of the `clafer-tools` repository runs them on Linux with the
-`clafer-tools-java-<version>` archive built from its chocosolver submodule, checked
+`clafer-tools-java-<version>` archive built from its clafer-java submodule, checked
 against its `.sha256` and unpacked as a user does.
 
 With clafersg 0.7.0, instance trees keep short local labels, while references and

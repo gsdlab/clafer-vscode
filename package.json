@@ -2,7 +2,7 @@
   "name": "clafer-syntax",
   "displayName": "Clafer",
   "description": "Clafer modeling language: syntax highlighting, snippets, a language server (errors as you type, outline, go to definition, references, hover, completion, rename), compilation, and instance generation",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "publisher": "gsdlab",
   "license": "MIT",
   "icon": "images/icon.png",
@@ -193,8 +193,8 @@
           ],
           "default": "auto",
           "markdownEnumDescriptions": [
-            "Choco for a static model, Alloy for a temporal one; Z3 for a static model with `real` or `double`, or an integer range that Choco cannot represent.",
-            "Choco: static models.",
+            "Choco-solver for a static model, Alloy for a temporal one; Z3 for a static model with `real` or `double`, or an integer range that Choco-solver cannot represent.",
+            "Choco-solver: static models.",
             "Alloy: static and temporal models.",
             "Z3: static and temporal models, with `real`, `double` and unbounded integers."
           ],
@@ -212,7 +212,7 @@
             "clafer"
           ],
           "default": "claferc",
-          "markdownDescription": "The compiler for compilation and validation. `claferc` uses Java (Clafer Tools 0.6.1); select `clafer` to use an older Haskell installation explicitly."
+          "markdownDescription": "The compiler for compilation and validation. `claferc` uses Java (Clafer Tools 0.6.1 or later); select `clafer` to use an older Haskell installation explicitly."
         }
       }
     }
